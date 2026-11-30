@@ -342,6 +342,7 @@ export function renderModelToCanvas(model, opts = {}) {
       const path = new Path2D(p.d);
       ctx.save();
       if (p.matrix) ctx.transform(...p.matrix);
+      if (p.clip) ctx.clip(new Path2D(p.clip), 'nonzero');
       if (p.fill && p.fill !== 'none') {
         ctx.fillStyle = p.fill === 'currentColor' ? inkColor : p.fill;
         ctx.fill(path);
@@ -409,13 +410,22 @@ export function modelToSvg(model, opts = {}) {
     const tx = fit.targetCx - (model.bounds.x + model.bounds.w / 2) * scale;
     const ty = fit.targetCy - (model.bounds.y + model.bounds.h / 2) * scale;
     parts.push(`<g transform="translate(${round(tx, 3)} ${round(ty, 3)}) scale(${round(scale, 6)})">`);
+    const clipDefs = [];
+    let clipSeq = 0;
     for (const p of model.paths) {
       const mt = p.matrix ? ` transform="matrix(${p.matrix.map((n) => round(n, 6)).join(' ')})"` : '';
+      let clipAttr = '';
+      if (p.clip) {
+        const id = `bnkn-clip-${clipSeq++}`;
+        clipDefs.push(`<clipPath id="${id}"><path d="${escapeXml(p.clip)}"/></clipPath>`);
+        clipAttr = ` clip-path="url(#${id})"`;
+      }
       const fill = p.fill === 'none' ? 'none' : p.fill === 'currentColor' || !p.fill ? (p.stroke ? 'none' : inkColor) : p.fill;
       const stroke = p.stroke ? (p.stroke === 'currentColor' ? inkColor : p.stroke) : null;
       const strokeAttr = stroke ? ` stroke="${escapeXml(stroke)}" stroke-width="${p.strokeWidth || 40}" stroke-linecap="${p.lineCap || 'round'}" stroke-linejoin="${p.lineJoin || 'round'}"` : '';
-      parts.push(`<path d="${escapeXml(p.d)}" fill="${escapeXml(fill)}"${strokeAttr}${mt}/>`);
+      parts.push(`<path d="${escapeXml(p.d)}" fill="${escapeXml(fill)}"${strokeAttr}${clipAttr}${mt}/>`);
     }
+    if (clipDefs.length) parts.splice(parts.length - 1, 0, `<defs>${clipDefs.join('')}</defs>`);
     parts.push('</g>');
   } else if ((opts.fitMode ?? 'em') === 'em') {
     const t = emScale(opts);

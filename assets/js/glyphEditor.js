@@ -8,9 +8,8 @@
  * stroke library or draw a freehand ribbon.
  */
 import { el, uid } from './util.js';
-import { traceAlphaMask, orientLoops, rdp, smoothen } from './outline.js';
+import { glyphOutlines, ensureOutlineFontAccess, traceAlphaMask, orientLoops, rdp, smoothen } from './outline.js';
 import { makeOutline } from './stroke.js';
-import { canvasFont } from './fonts.js';
 import { t } from './i18n.js';
 import { CONFIG } from './config.js';
 
@@ -100,55 +99,64 @@ function ribbon(points, width) {
 }
 
 /* ---------------------------------------------------------------- stroke skeletons */
-const MEDIAN_KEY = 'bnkc-median-cache';
-const medianMem = new Map();
-let medianStore = null;
+const STROKE_DATA_KEY = 'bnkc-stroke-data-cache-v2';
+const strokeMem = new Map();
+let strokeStore = null;
 
-function readMedianStore() {
-  if (medianStore) return medianStore;
-  try { medianStore = JSON.parse(localStorage.getItem(MEDIAN_KEY) || '{}') || {}; } catch { medianStore = {}; }
-  return medianStore;
+function readStrokeStore() {
+  if (strokeStore) return strokeStore;
+  try { strokeStore = JSON.parse(localStorage.getItem(STROKE_DATA_KEY) || '{}') || {}; } catch { strokeStore = {}; }
+  return strokeStore;
 }
 
-function writeMedianStore() {
+function writeStrokeStore() {
   try {
-    const store = readMedianStore();
+    const store = readStrokeStore();
     const keys = Object.keys(store);
     if (keys.length > 180) for (const k of keys.slice(0, keys.length - 180)) delete store[k];
-    localStorage.setItem(MEDIAN_KEY, JSON.stringify(store));
+    localStorage.setItem(STROKE_DATA_KEY, JSON.stringify(store));
   } catch {}
 }
 
 /**
- * Per-stroke skeletons from hanzi-writer-data (Make Me a Hanzi, Arphic Public
- * Licence). They let the editor expose every stroke as its own object; they are
- * rebuilt in the currently selected font style and weight.
+ * Per-character stroke skeletons and stroke outlines from hanzi-writer-data
+ * (Make Me a Hanzi, Arphic Public Licence). Cached locally after first use.
  */
-async function loadMedians(ch) {
+async function loadStrokeData(ch) {
   if (!ch) return null;
-  if (medianMem.has(ch)) return medianMem.get(ch);
-  const store = readMedianStore();
+  if (strokeMem.has(ch)) return strokeMem.get(ch);
+  const store = readStrokeStore();
   if (Object.prototype.hasOwnProperty.call(store, ch)) {
-    const value = Array.isArray(store[ch]) ? store[ch] : null;
-    medianMem.set(ch, value);
-    return value;
+    const value = store[ch];
+    if (value && typeof value === 'object' && Array.isArray(value.medians)) {
+      strokeMem.set(ch, value);
+      return value;
+    }
   }
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) { medianMem.set(ch, null); return null; }
-  try {
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : 0;
-    const res = await fetch(`${CONFIG.hanziDataBase}${encodeURIComponent(ch)}.json`, { signal: ctrl?.signal });
-    if (timer) clearTimeout(timer);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    const medians = Array.isArray(data?.medians) ? data.medians : null;
-    medianMem.set(ch, medians);
-    if (medians?.length) { store[ch] = medians; writeMedianStore(); }
-    return medians;
-  } catch (err) {
-    medianMem.set(ch, null);
-    return null;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) { strokeMem.set(ch, null); return null; }
+  const bases = CONFIG.hanziDataBases || [CONFIG.hanziDataBase];
+  for (const base of bases) {
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : 0;
+      const res = await fetch(`${base}${encodeURIComponent(ch)}.json`, { signal: ctrl?.signal });
+      if (timer) clearTimeout(timer);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const medians = Array.isArray(data?.medians) ? data.medians : null;
+      const strokes = Array.isArray(data?.strokes) ? data.strokes : null;
+      if (!medians?.length) continue;
+      const value = { medians, strokes };
+      strokeMem.set(ch, value);
+      store[ch] = value;
+      writeStrokeStore();
+      return value;
+    } catch (err) {
+      // try the next mirror
+    }
   }
+  strokeMem.set(ch, null);
+  return null;
 }
 
 /* ---------------------------------------------------------------- mount */
@@ -220,19 +228,48 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
   /* ---------------------------------------------------------------- extraction */
   let splitNoteText = '';
 
-  function loopToPath(loop) {
-    const fmt = (v) => Math.round(v * 100) / 100;
-    return `M ${loop.map((p) => `${fmt(p.x)} ${fmt(p.y)}`).join(' L ')} Z`;
+  function boundsOfPaths(paths) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const d of paths) {
+      const b = pathBounds(d);
+      x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
+      x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
+    }
+    if (!Number.isFinite(x0)) return { x: 0, y: 0, w: 1, h: 1 };
+    return { x: x0, y: y0, w: Math.max(x1 - x0, 0.001), h: Math.max(y1 - y0, 0.001) };
   }
 
-  function simplifyLoops(loops, smooth = true) {
-    return orientLoops(loops)
-      .map((loop) => {
-        const simple = rdp(loop, 0.5);
-        if (!smooth) return simple.length >= 3 ? simple : loop;
-        return smoothen(simple.length >= 4 ? simple : loop);
-      })
-      .filter((loop) => loop.length >= 3);
+  function mapBounds(b, m) {
+    const pts = [
+      apply(m, { x: b.x, y: b.y }), apply(m, { x: b.x + b.w, y: b.y }),
+      apply(m, { x: b.x, y: b.y + b.h }), apply(m, { x: b.x + b.w, y: b.y + b.h })
+    ];
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  }
+
+  function mediansToInk(medians, ink) {
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const m of medians) {
+      for (const p of m) {
+        if (!Array.isArray(p) || p.length < 2) continue;
+        bx0 = Math.min(bx0, p[0]); by0 = Math.min(by0, p[1]);
+        bx1 = Math.max(bx1, p[0]); by1 = Math.max(by1, p[1]);
+      }
+    }
+    if (!Number.isFinite(bx0)) return [];
+    const mw = Math.max(bx1 - bx0, 1e-4);
+    const mh = Math.max(by1 - by0, 1e-4);
+    return medians
+      .map((m) => (Array.isArray(m) ? m : [])
+        .filter((p) => Array.isArray(p) && p.length >= 2)
+        .map(([x, y]) => ({
+          x: ink.x + ((x - bx0) / mw) * ink.w,
+          // hanzi-writer medians use a y-up coordinate system; the glyph
+          // outlines use y-down, so flip vertically while aligning.
+          y: ink.y + ((by1 - y) / mh) * ink.h
+        })))
+      .filter((m) => m.length >= 2);
   }
 
   function medianDistance(pt, poly) {
@@ -245,167 +282,148 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
   }
 
   /**
-   * Render one component's actual font ink into a square mask. Coordinates
-   * follow the same em / compact-fit rule as the composed preview.
+   * Vector clip cells: every ink pixel of the glyph outline is assigned to its
+   * nearest stroke skeleton, then each cell is traced to a vector clip. Their
+   * union covers the whole glyph, so no ink is lost; each cell follows one
+   * stroke, so a click selects the whole stroke rather than a fragment.
    */
-  function renderRunInk(run, box, tight) {
+  function loopToPath(loop) {
+    const fmt = (v) => Math.round(v * 100) / 100;
+    return `M ${loop.map((p) => `${fmt(p.x)} ${fmt(p.y)}`).join(' L ')} Z`;
+  }
+
+  function buildCells(glyphD, medEd, boldWeight) {
     const S = 640;
-    const fontSize = Math.round(S * 0.9);
+    const scale = S / SIZE;
     const canvas = document.createElement('canvas');
-    canvas.width = S;
-    canvas.height = S;
+    canvas.width = S; canvas.height = S;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.clearRect(0, 0, S, S);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.fillStyle = '#000';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = canvasFont(styleId, fontSize, isBold);
-    ctx.fillText(run.ch, S / 2, S / 2);
+    ctx.fill(new Path2D(glyphD), 'nonzero');
+    if (boldWeight > 0) {
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = boldWeight;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke(new Path2D(glyphD));
+    }
     const data = ctx.getImageData(0, 0, S, S).data;
     const alpha = new Uint8Array(S * S);
-    let minX = S, minY = S, maxX = -1, maxY = -1;
+    let inkCount = 0;
+    for (let i = 0; i < alpha.length; i++) {
+      const a = data[i * 4 + 3];
+      alpha[i] = a;
+      if (a > 127) inkCount++;
+    }
+    if (!inkCount || !medEd.length) return [];
+    const medPx = medEd.map((m) => m.map((p) => ({ x: p.x * scale, y: p.y * scale })));
+    const assign = new Int16Array(S * S).fill(-1);
     for (let y = 0; y < S; y++) {
       for (let x = 0; x < S; x++) {
-        const a = data[(y * S + x) * 4 + 3];
-        alpha[y * S + x] = a;
-        if (a > 127) {
-          if (x < minX) minX = x;
-          if (y < minY) minY = y;
-          if (x > maxX) maxX = x;
-          if (y > maxY) maxY = y;
+        const idx = y * S + x;
+        if (alpha[idx] <= 127) continue;
+        let best = 0;
+        let bestD = Infinity;
+        for (let k = 0; k < medPx.length; k++) {
+          const d = medianDistance({ x, y }, medPx[k]);
+          if (d < bestD) { bestD = d; best = k; }
         }
+        assign[idx] = best;
       }
     }
-    if (maxX < 0) return null;
-    const emLeft = (S - fontSize) / 2;
-    const emTop = (S - fontSize) / 2;
-    let sx, sy, ox, oy;
-    if (tight) {
-      const iw = maxX - minX + 1;
-      const ih = maxY - minY + 1;
-      sx = box.w / iw; sy = box.h / ih;
-      ox = box.x - minX * sx; oy = box.y - minY * sy;
-    } else {
-      sx = box.w / fontSize; sy = box.h / fontSize;
-      ox = box.x - emLeft * sx; oy = box.y - emTop * sy;
-    }
-    return {
-      S, alpha, fontSize, emLeft, emTop,
-      ink: { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 },
-      map: { sx, sy, ox, oy }
-    };
-  }
-
-  function mapLoops(loops, map) {
-    return loops.map((loop) => loop.map((p) => ({ x: map.ox + p.x * map.sx, y: map.oy + p.y * map.sy })));
-  }
-
-  function strokeFromLoops(loops, meta) {
-    if (!loops.length) return null;
-    const d = loops.map(loopToPath).join(' ');
-    if (!d) return null;
-    return {
-      id: uid('sk'), d, box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
-      weight: 0, leaf: meta.leaf, char: meta.char, group: uid('gs'),
-      centerline: meta.centerline || null, width: meta.width || 30,
-      path: new Path2D(d), bounds: pathBounds(d)
-    };
-  }
-
-  function segmentRun(ink, medians, run, li, tight) {
-    const S = ink.S;
-    if (medians && medians.length) {
-      let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
-      for (const m of medians) {
-        for (const p of m) {
-          if (!Array.isArray(p) || p.length < 2) continue;
-          bx0 = Math.min(bx0, p[0]); by0 = Math.min(by0, p[1]);
-          bx1 = Math.max(bx1, p[0]); by1 = Math.max(by1, p[1]);
-        }
-      }
-      if (Number.isFinite(bx0)) {
-        const mw = Math.max(bx1 - bx0, 1e-4);
-        const mh = Math.max(by1 - by0, 1e-4);
-        const medSrc = medians
-          .map((m) => (Array.isArray(m) ? m : [])
-            .filter((p) => Array.isArray(p) && p.length >= 2)
-            .map(([x, y]) => ({
-              x: ink.ink.x + ((x - bx0) / mw) * ink.ink.w,
-              y: ink.ink.y + ((y - by0) / mh) * ink.ink.h
-            }))
-          )
-          .filter((m) => m.length >= 2);
-        if (medSrc.length) {
-          const assign = new Int16Array(S * S).fill(-1);
-          let assigned = 0;
-          for (let y = 0; y < S; y++) {
-            for (let x = 0; x < S; x++) {
-              const idx = y * S + x;
-              if (ink.alpha[idx] <= 127) continue;
-              let best = 0;
-              let bestD = Infinity;
-              for (let k = 0; k < medSrc.length; k++) {
-                const d = medianDistance({ x, y }, medSrc[k]);
-                if (d < bestD) { bestD = d; best = k; }
-              }
-              assign[idx] = best;
-              assigned++;
-            }
-          }
-          if (assigned) {
-            const masks = medSrc.map(() => new Uint8Array(S * S));
-            for (let y = 0; y < S; y++) {
-              for (let x = 0; x < S; x++) {
-                const idx = y * S + x;
-                const s = assign[idx];
-                if (s < 0) continue;
-                for (let dy = -6; dy <= 6; dy++) {
-                  for (let dx = -6; dx <= 6; dx++) {
-                    const qx = x + dx, qy = y + dy;
-                    if (qx < 0 || qy < 0 || qx >= S || qy >= S) continue;
-                    const qi = qy * S + qx;
-                    if (ink.alpha[qi] > 127) masks[s][qi] = 255;
-                  }
-                }
-              }
-            }
-            const pieces = [];
-            for (let k = 0; k < medSrc.length; k++) {
-              const loops = traceAlphaMask(masks[k], S, S, 127);
-              if (!loops.length) continue;
-              const mapped = simplifyLoops(mapLoops(loops, ink.map), false);
-              const centerline = medSrc[k].map((p) => ({ x: ink.map.ox + p.x * ink.map.sx, y: ink.map.oy + p.y * ink.map.sy }));
-              const stroke = strokeFromLoops(mapped, { leaf: li, char: run.ch, centerline, width: 34 });
-              if (stroke) pieces.push(stroke);
-            }
-            if (pieces.length) return { strokes: pieces, split: 'median' };
+    const masks = medPx.map(() => new Uint8Array(S * S));
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const idx = y * S + x;
+        const s = assign[idx];
+        if (s < 0) continue;
+        for (let dy = -4; dy <= 4; dy++) {
+          for (let dx = -4; dx <= 4; dx++) {
+            const qx = x + dx, qy = y + dy;
+            if (qx < 0 || qy < 0 || qx >= S || qy >= S) continue;
+            const qi = qy * S + qx;
+            if (alpha[qi] > 127) masks[s][qi] = 255;
           }
         }
       }
     }
-    const loops = traceAlphaMask(ink.alpha, S, S, 127);
-    if (!loops.length) return { strokes: [], split: 'outline' };
-    const mapped = simplifyLoops(mapLoops(loops, ink.map), true);
-    const stroke = strokeFromLoops(mapped, { leaf: li, char: run.ch, centerline: null, width: 0 });
-    return { strokes: stroke ? [stroke] : [], split: 'outline' };
+    const cells = [];
+    for (let k = 0; k < masks.length; k++) {
+      const loops = traceAlphaMask(masks[k], S, S, 127);
+      if (!loops.length) { cells.push(null); continue; }
+      const mapped = orientLoops(loops.map((loop) => loop.map((p) => ({ x: p.x / scale, y: p.y / scale }))))
+        .map((loop) => {
+          const simple = rdp(loop, 1.0);
+          return simple.length >= 3 ? simple : loop;
+        })
+        .filter((loop) => loop.length >= 3);
+      if (!mapped.length) { cells.push(null); continue; }
+      const d = mapped.map(loopToPath).join(' ');
+      cells.push({ d, bounds: pathBounds(d) });
+    }
+    return cells;
   }
 
   async function extract(modelToUse) {
+    await ensureOutlineFontAccess().catch(() => false);
     const runs = modelToUse.runs || [];
-    const medianLists = await Promise.all(runs.map((run) => loadMedians(run.ch)));
+    const strokeLists = await Promise.all(runs.map((run) => loadStrokeData(run.ch)));
     const out = [];
     const usedMedian = new Set();
     const usedOutline = new Set();
+    let usedTrace = false;
     for (let li = 0; li < runs.length; li++) {
       const run = runs[li];
       const box = { x: run.box.x * SIZE, y: run.box.y * SIZE, w: run.box.w * SIZE, h: run.box.h * SIZE };
       const tight = runs.length > 1;
-      const ink = renderRunInk(run, box, tight);
-      if (!ink) continue;
-      const result = segmentRun(ink, medianLists[li], run, li, tight);
-      out.push(...result.strokes);
-      if (result.split === 'median') usedMedian.add(li);
-      else usedOutline.add(li);
+      const font = await glyphOutlines(styleId, run.ch, { bold: isBold }).catch(() => null);
+      if (!font) continue;
+      if (font.source === 'trace') usedTrace = true;
+      const emB = boundsOfPaths(font.paths);
+      const boxM = tight
+        ? [box.w / emB.w, 0, 0, box.h / emB.h, box.x - emB.x * (box.w / emB.w), box.y - emB.y * (box.h / emB.h)]
+        : [box.w, 0, 0, box.h, box.x, box.y];
+      const glyphD = font.paths.map((d) => transformD(d, boxM)).join(' ');
+      const glyphInk = mapBounds(emB, boxM);
+      const boldWeight = isBold && font.source === 'glyf' ? 14 : 0;
+      const data = strokeLists[li];
+      let pieces = [];
+      if (data?.medians?.length) {
+        const medEd = mediansToInk(data.medians, glyphInk);
+        const cells = buildCells(glyphD, medEd, boldWeight, []);
+        for (let k = 0; k < medEd.length; k++) {
+          const clips = [];
+          if (cells[k]?.d) clips.push(cells[k].d);
+          if (!clips.length) continue;
+          let b = null;
+          for (const clip of clips) {
+            const cb = pathBounds(clip);
+            b = b ? {
+              x: Math.min(b.x, cb.x), y: Math.min(b.y, cb.y),
+              w: Math.max(b.x + b.w, cb.x + cb.w) - Math.min(b.x, cb.x),
+              h: Math.max(b.y + b.h, cb.y + cb.h) - Math.min(b.y, cb.y)
+            } : cb;
+          }
+          pieces.push({
+            id: uid('sk'), type: 'glyph', glyphD, clips, box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
+            weight: boldWeight, leaf: li, char: run.ch, group: uid('gs'),
+            centerline: medEd[k], width: 34, bounds: b
+          });
+        }
+        if (pieces.length) usedMedian.add(li);
+      }
+      if (!pieces.length) {
+        const b = pathBounds(glyphD);
+        pieces.push({
+          id: uid('sk'), type: 'glyph', glyphD, clips: [], box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
+          weight: boldWeight, leaf: li, char: run.ch, group: uid('gs'),
+          centerline: null, width: 0, bounds: b
+        });
+        usedOutline.add(li);
+      }
+      out.push(...pieces);
     }
     strokes = out;
     parts = runs.map((r, i) => ({
@@ -418,6 +436,7 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
     if (usedMedian.size && usedOutline.size) splitNoteText = t('studio.splitMixed');
     else if (usedMedian.size) splitNoteText = t('studio.splitMedians');
     else splitNoteText = t('studio.splitOutlines');
+    if (usedTrace) splitNoteText += ' ' + t('studio.traceVectorNote');
     updateSplitNote();
     render();
   }
@@ -504,29 +523,6 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
   }
   function selectedStrokes() { return strokes.filter((s) => selected.has(s.id)); }
   function selectionBounds() { return unionBounds(selectedStrokes().map(strokeBounds)); }
-  function groupedStrokes() {
-    const map = new Map();
-    for (const st of strokes) {
-      const key = st.group || st.id;
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(st);
-    }
-    return [...map.values()];
-  }
-  function compoundPath(list) {
-    const path = new Path2D();
-    for (const st of list) path.addPath(st.path, new DOMMatrix(finalMatrix(st)));
-    return path;
-  }
-  function canvasWeight(list) {
-    let w = 0;
-    for (const st of list) {
-      const scale = st.box[0] === 1 ? 1 : SIZE;
-      w = Math.max(w, (st.weight || 0) * scale);
-    }
-    return w;
-  }
-
   function handles(b) {
     return [
       { name: 'rotate', x: b.x + b.w / 2, y: b.y - 40 },
@@ -536,40 +532,45 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
   }
 
   /* ---------------------------------------------------------------- render */
+  function drawPiece(s, color = INK, alpha = 1, withWeight = true) {
+    const m = finalMatrix(s);
+    const path = s.type === 'glyph' ? new Path2D(s.glyphD) : new Path2D(s.d);
+    const clips = s.type === 'glyph' ? (s.clips || []) : [];
+    const paint = (clip) => {
+      ctx.save();
+      ctx.transform(...m);
+      ctx.globalAlpha = alpha;
+      if (clip) ctx.clip(new Path2D(clip), 'nonzero');
+      ctx.fillStyle = color;
+      ctx.fill(path, 'nonzero');
+      if (withWeight && alpha === 1 && s.weight > 0) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = s.weight;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.stroke(path);
+      }
+      ctx.restore();
+    };
+    if (clips.length) for (const clip of clips) paint(clip);
+    else paint(null);
+  }
+
   function render() {
     raf = 0;
-    const dpr = window.devicePixelRatio || 1;
     const px = canvas.width;
     if (!px) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, px, px);
     ctx.fillStyle = '#f7f1e3';
     ctx.fillRect(0, 0, px, px);
-    const s = px / SIZE;
-    ctx.setTransform(s, 0, 0, s, 0, 0);
+    const scale = px / SIZE;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    for (const group of groupedStrokes()) {
-      const path = compoundPath(group);
-      ctx.fillStyle = INK;
-      ctx.fill(path, 'nonzero');
-      const weight = canvasWeight(group);
-      if (weight > 0) {
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = weight;
-        ctx.stroke(path);
-      }
-    }
+    for (const st of strokes) drawPiece(st);
     if (selected.size) {
-      for (const st of selectedStrokes()) {
-        ctx.save();
-        ctx.transform(...finalMatrix(st));
-        ctx.fillStyle = 'rgba(217, 134, 42, .45)';
-        ctx.fill(st.path, 'nonzero');
-        ctx.restore();
-      }
-    }
-    if (selected.size) {
+      for (const st of selectedStrokes()) drawPiece(st, ACCENT, 0.45, false);
       const b = selectionBounds();
       ctx.save();
       ctx.strokeStyle = ACCENT;
@@ -621,14 +622,23 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
           const d = distToSegment(local, st.centerline[j - 1], st.centerline[j]);
           if (d < best) best = d;
         }
-        const tolerance = Math.max(st.box[0] === 1 ? 14 : 0.014, (st.width || 30) * (st.box[0] === 1 ? 0.9 : 0.0009));
+        const tolerance = Math.max(14, (st.width || 30) * 0.9);
         if (best <= tolerance) return st;
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (ctx.isPointInPath(st.path, local.x, local.y)) return st;
-      if (st.weight > 0) {
-        ctx.lineWidth = st.weight * (st.box[0] === 1 ? 1 : SIZE) + 0.01;
-        if (ctx.isPointInStroke(st.path, local.x, local.y)) return st;
+      if (st.type === 'glyph') {
+        const glyph = new Path2D(st.glyphD);
+        if (!ctx.isPointInPath(glyph, local.x, local.y)) continue;
+        if (!st.clips || !st.clips.length) return st;
+        for (const clip of st.clips) {
+          if (ctx.isPointInPath(new Path2D(clip), local.x, local.y)) return st;
+        }
+      } else {
+        if (ctx.isPointInPath(st.path, local.x, local.y)) return st;
+        if (st.weight > 0) {
+          ctx.lineWidth = st.weight + 0.01;
+          if (ctx.isPointInStroke(st.path, local.x, local.y)) return st;
+        }
       }
     }
     return null;
@@ -646,8 +656,9 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
   function serialize() {
     return JSON.stringify({
       strokes: strokes.map((s) => ({
-        id: s.id, d: s.d, box: s.box, M: s.M, weight: s.weight, leaf: s.leaf, char: s.char,
-        group: s.group, centerline: s.centerline, parametric: s.parametric, width: s.width
+        id: s.id, type: s.type, d: s.d, glyphD: s.glyphD, clips: s.clips, box: s.box, M: s.M,
+        weight: s.weight, leaf: s.leaf, char: s.char, group: s.group,
+        centerline: s.centerline, parametric: s.parametric, width: s.width, bounds: s.bounds
       })),
       selected: [...selected],
       splitNote: splitNoteText
@@ -655,7 +666,14 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
   }
   function restore(json) {
     const data = JSON.parse(json);
-    strokes = data.strokes.map((s) => ({ ...s, path: new Path2D(s.d), bounds: pathBounds(s.d) }));
+    strokes = data.strokes.map((s) => {
+      const o = { ...s };
+      if (!o.clips) o.clips = [];
+      if (!o.box) o.box = [1, 0, 0, 1, 0, 0];
+      if (o.type === 'glyph') o.bounds = o.bounds || pathBounds(o.glyphD);
+      else { o.path = new Path2D(o.d); o.bounds = pathBounds(o.d); }
+      return o;
+    });
     selected = new Set(data.selected || []);
     if (data.splitNote) { splitNoteText = data.splitNote; updateSplitNote(); }
     schedule();
@@ -880,43 +898,62 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
   document.addEventListener('keydown', onKey);
 
   function transformD(d, m) {
-    const tokens = String(d).match(/[MLQCZ]|-?[\d.]+(?:e[-+]?\d+)?/gi) || [];
+    const tokens = String(d).match(/[MLQCHVZ]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) || [];
     let i = 0;
     let out = '';
+    let cmd = null;
+    const fmt = (v) => Math.round(v * 1000) / 1000;
     while (i < tokens.length) {
-      const head = tokens[i++];
-      const cmd = head.toUpperCase();
-      if (cmd === 'Z') { out += ' Z'; continue; }
-      const count = cmd === 'Q' ? 4 : cmd === 'C' ? 6 : 2;
-      if (i + count > tokens.length) break;
-      const pts = [];
-      for (let k = 0; k < count; k += 2) {
-        const p = apply(m, { x: Number(tokens[i + k]), y: Number(tokens[i + k + 1]) });
-        pts.push(`${Math.round(p.x * 1000) / 1000} ${Math.round(p.y * 1000) / 1000}`);
+      const token = tokens[i];
+      if (/[MLQCHVZ]/i.test(token)) {
+        cmd = token.toUpperCase();
+        i++;
+        if (cmd === 'Z') { out += ' Z'; cmd = null; continue; }
+        if (cmd === 'H' || cmd === 'V') {
+          // Rare in glyph data; treat the coordinate as one axis.
+          const v = Number(tokens[i++] || 0);
+          const p = cmd === 'H' ? apply(m, { x: v, y: 0 }) : apply(m, { x: 0, y: v });
+          out += ` ${cmd} ${fmt(cmd === 'H' ? p.x : p.y)}`;
+          continue;
+        }
       }
-      i += count;
+      if (!cmd) break;
+      const pairs = cmd === 'Q' ? 2 : cmd === 'C' ? 3 : 1;
+      if (i + pairs * 2 > tokens.length) break;
+      const pts = [];
+      for (let k = 0; k < pairs; k++) {
+        const q = apply(m, { x: Number(tokens[i + k * 2]), y: Number(tokens[i + k * 2 + 1]) });
+        pts.push(`${fmt(q.x)} ${fmt(q.y)}`);
+      }
+      i += pairs * 2;
       out += ` ${cmd} ${pts.join(' ')}`;
+      if (cmd === 'M') cmd = 'L';
     }
     return out.trim() || d;
   }
 
   function buildVector() {
     const paths = [];
-    for (const group of groupedStrokes()) {
-      if (!group.length) continue;
-      const d = group.map((s) => transformD(s.d, finalMatrix(s))).join(' ');
-      const weight = canvasWeight(group);
-      const item = { d, fill: 'currentColor' };
-      if (weight > 0) {
-        item.stroke = 'currentColor';
-        item.strokeWidth = weight;
-        item.lineCap = 'round';
-        item.lineJoin = 'round';
+    for (const st of strokes) {
+      const m = finalMatrix(st);
+      const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
+      const weight = st.weight > 0 ? st.weight * scale : 0;
+      const strokeAttrs = weight > 0
+        ? { stroke: 'currentColor', strokeWidth: weight, lineCap: 'round', lineJoin: 'round' }
+        : {};
+      if (st.type === 'glyph') {
+        const d = transformD(st.glyphD, m);
+        const clips = (st.clips || []).map((c) => transformD(c, m));
+        if (!clips.length) {
+          paths.push({ d, fill: 'currentColor', ...strokeAttrs });
+        } else {
+          for (const clip of clips) paths.push({ d, clip, fill: 'currentColor', ...strokeAttrs });
+        }
+      } else {
+        const d = transformD(st.d, m);
+        paths.push({ d, fill: 'currentColor', ...strokeAttrs });
       }
-      paths.push(item);
     }
-    // Keep the em/composition box so an edited 12 pt glyph still exports at
-    // 12 pt rather than being enlarged to its ink bounds.
     const b = unionBounds([{ x: 0, y: 0, w: SIZE, h: SIZE }, ...strokes.map(strokeBounds)]);
     return { paths, bounds: b };
   }

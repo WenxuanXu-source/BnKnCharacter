@@ -257,7 +257,7 @@ function rasterContours(ch, fontId, bold) {
   for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
   const loops = traceAlphaMask(alpha, side, side).map((loop) => loop.map((p) => ({ x: p.x / side, y: p.y / side })));
   return orientLoops(loops)
-    .map((loop) => smoothen(rdp(loop, 0.0008)))
+    .map((loop) => rdp(loop, 0.0006))
     .filter((loop) => loop.length >= 4);
 }
 
