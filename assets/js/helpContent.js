@@ -3,7 +3,7 @@ export const HELP = {
     <h2>造字工作台（首頁）</h2>
     <p>首頁即造字工作台。中央是一個米字格：先點選區塊，再於上方選擇該區塊的形態特徵（整體、左右、上下、三欄、包圍、重疊、翻轉、旋轉等），格子會依所選形態分割。各子區塊的寬窄／高矮會依部件的字形比例自動分配，並讓部件墨跡填滿格子，因此拼出的字中間不留空隙。直接在下方輸入框打入漢字或部件，或從「難輸入部件」中選取，右側即時生成緊湊的方塊字（預設宋體、不加粗），其下並列出至少五十個形近字。</p>
     <p>四種造字方式共用同一個大格子：<strong>組字／輸入</strong>（直接打出目標字、IDS 拆解、部件拼合）、<strong>逐筆造字</strong>（手寫一筆即轉為所選字體的印刷體筆畫，或從筆畫庫拖放）、<strong>手寫輸入</strong>（連續書寫後離線識別，候選並擴展為五十個以上形近字）與<strong>成果編輯</strong>。切換字體或加粗時，已放置的筆畫會同步重繪。</p>
-    <p>「編輯字形」會提取目前字體的輪廓：Chrome／Edge 可經本機字體權限讀取實際字體檔，取得精確輪廓；其他瀏覽器以高解析描摹近似。可框選多個筆畫或整個部件，進行伸縮、旋轉、移動、加粗、刪除；筆畫庫會依目前字體與粗細，為十九種筆畫各提供短、中、長、特長等變體（共七十六個印刷筆畫），也可手繪新增，完成後直接輸出。</p>
+    <p>「編輯字形」會把所選字體的真實墨跡按字形骨架分為單筆：點選畫面上任一筆畫即可選中該筆，再伸縮、旋轉、移動、加粗或刪除；內腔（口、日等圍起來的部分）保持空白，不會被塗黑。分筆骨架取自 hanzi-writer-data（Arphic 授權），第一次編輯某字時需連網取得該字的小檔並在本機快取；離線或無資料時，整個字形會作为一个整體編輯。筆畫庫另依目前字體與粗細，為十九種筆畫提供短、中、長、特長變體（共七十六個），也可手繪新增。</p>
 
     <h2>一、漢字檢索</h2>
     <p>首頁檢索框支援自動判斷：單一漢字、Unicode 編碼（<code>U+4E00</code> 或 <code>4E00</code>）、IDS（如 <code>⿰亻木</code>）、部件組合（如 <code>氵木</code>）與筆畫數。進階檢索可再以部首、筆畫數及字庫範圍篩選。</p>
@@ -66,7 +66,7 @@ export const HELP = {
     <h2>The studio (home page)</h2>
     <p>The home page is the composition studio. One rice grid sits in the centre: click a region, choose its shape in the toolbar above (whole, left-right, top-bottom, three columns, surrounds, overlay, mirror, rotation, and so on), and the grid splits accordingly. Sub-regions are proportioned by each component's natural ink size and the components fill their cells, so the composed glyph has no central gap. Type a character or component into the input below, or pick one from the difficult-component palette; a compact square glyph appears on the right (Song, regular, by default) with at least fifty structurally similar characters beneath it.</p>
     <p>Four construction methods share the same big grid: <strong>compose/input</strong> (type the target directly, decompose by IDS, assemble components), <strong>stroke by stroke</strong> (each ink stroke becomes a printed stroke in the selected font, or drag strokes from the library), <strong>handwriting</strong> (write the character, recognise offline, then expand the candidates to fifty or more similar forms) and <strong>result editing</strong>. Changing font or weight redraws the strokes already placed.</p>
-    <p><strong>Edit glyph</strong> extracts outlines from the current font: Chrome/Edge can read the installed font files with the Local Font Access permission and obtain exact contours; other browsers fall back to high-resolution tracing. Marquee-select several strokes or a whole component, then scale, rotate, move, thicken or delete. The stroke library offers four length variants for each of the nineteen printed stroke types (76 variants) in the current font and weight, and freehand strokes can be added; the result exports directly.</p>
+    <p><strong>Edit glyph</strong> renders the actual ink of the selected font and splits it into individual strokes using that character’s skeletons: click any stroke to select it, then scale, rotate, move, thicken or delete. Counters (enclosed parts such as in 口 or 日) stay open instead of being painted black. The skeletons come from hanzi-writer-data (Arphic licence); the first edit of a character downloads a small skeleton file and caches it locally. Offline, or when no skeleton exists, the whole glyph ink is edited as one object. The stroke library separately offers four length variants for each of the nineteen printed stroke types (76 variants) in the current font and weight, plus freehand strokes.</p>
 
     <h2>1. Character Search</h2>
     <p>The home search box auto-detects a single character, a code point (<code>U+4E00</code> or <code>4E00</code>), an IDS (<code>⿰亻木</code>), a component string (<code>氵木</code>) or a stroke count. Advanced search adds radical, stroke count and block filters.</p>
@@ -129,7 +129,7 @@ export const HELP = {
     <h2>造字スタジオ（ホーム）</h2>
     <p>ホームは造字スタジオです。中央の米字格で領域を選び、上のツールバーでその領域の形態（全体・左右・上下・三列・囲み・重ね・反転・回転など）を選ぶと、格子が分割されます。子領域の幅・高さは部品の字形比率に応じて配分され、部品が升目を埋めるため、中央に隙間のない紧凑な方形字になります。下の入力欄に漢字や部品を打つか、「入力困難な部品」から選ぶと、右側に方形字（既定は宋体・太字なし）が生成され、その下に 50 字以上の類形字が並びます。</p>
     <p>四つの造字方法は同じ大格子を使います：<strong>組字・入力</strong>（目標字の直接入力、IDS 分解、部品の組み合わせ）、<strong>一画ずつ</strong>（書いた一画を選択書体の印刷体筆画に変換、または筆画ライブラリから配置）、<strong>手書き入力</strong>（連続して書いてオフライン認識し、候補を 50 字以上の類形字に展開）、<strong>成果編集</strong>。書体や太さを変えると配置済みの筆画も再描画されます。</p>
-    <p>「字形を編集」は現在の書体から輪郭を抽出します。Chrome/Edge はローカル書体権限で実フォントファイルを読み正確な輪郭を得られ、他のブラウザは高解像度トレースで近似します。複数の筆画や部品全体を範囲選択し、拡大縮小・回転・移動・太さ・削除ができます。筆画ライブラリは現在の書体と太さで 19 種の筆画それぞれに短・中・長・超長の 4 変種（計 76）を提供し、手描きの追加も可能です。そのまま出力できます。</p>
+    <p>「字形を編集」は選択書体の実際の墨跡を、その字の骨格で筆画ごとに分割します。任意の筆画をクリックして選択し、拡大縮小・回転・移動・太さ・削除ができます。口や日のような内側は空白のまま保持され、黒く塗りつぶされません。骨格は hanzi-writer-data（Arphic ライセンス）を使用し、初回編集時にその字の小さなデータを取得してローカルにキャッシュします。オフラインやデータがない場合は字形全体を一つの対象として編集します。筆画ライブラリは現在の書体と太さで 19 種それぞれに短・中・長・超長の 4 変種（計 76）を提供し、手描きも可能です。</p>
 
     <h2>1. 漢字検索</h2>
     <p>ホームの検索欄は、単一漢字、コードポイント（<code>U+4E00</code> または <code>4E00</code>）、IDS（<code>⿰亻木</code>）、部品列（<code>氵木</code>）、画数を自動判定します。詳細検索では部首・画数・ブロックで絞り込めます。</p>

@@ -36,7 +36,7 @@ const zh = {
   'about.fonts': 'SimHei、SimSun、KaiTi、FangSong、PMingLiU 皆使用訪客本機字體；本站不分發字體檔。',
   'about.fontCoverage': '由 Windows 標準字體版本 cmap 擷取的碼位範圍，不含字形輪廓或字型二進位。',
   'about.readings': '字音資料',
-  'about.license': '授權',
+  'about.hanziData': '逐字筆畫骨架，用於組字成果的分筆編輯；按字按需載入，Arphic Public Licence。', 'about.license': '授權',
   'about.idsCount': '含 IDS', 'about.variantsCount': '含異體', 'about.built': '建置日期',
   'card.build': '以 IDS 操作符逐層拆解與組合字形，支援多層嵌套與難輸入部件。',
   'card.stroke': '從零逐筆書寫，系統辨識筆畫並以五種字體風格重新生成。',
@@ -87,10 +87,11 @@ const zh = {
   'studio.vectorResult': '逐筆造字成果', 'studio.editedResult': '編輯後字形', 'studio.editExportHint': '可直接輸出，或再次編輯。',
   'studio.edit': '編輯字形', 'studio.done': '完成編輯', 'studio.addStroke': '新增筆畫', 'studio.freehand': '手繪',
   'studio.strokeWeight': '加粗量', 'studio.strokeLibrary': '筆畫庫', 'studio.selectParent': '選取上一層',
+  'studio.splitMedians': '已按筆畫分區：以 hanzi-writer 骨架把所選字體的真實墨跡分成單筆。點選任一筆畫即可編輯，內腔不會被塗黑。', 'studio.splitOutlines': '未取得分筆資料：以整個字形的墨跡輪廓作為一個整體編輯（內腔仍保留），可整字移動、縮放或刪除。', 'studio.splitMixed': '部分部件已按筆畫分區，其餘以整體字形輪廓顯示。',
   'studio.libraryHint': '點選筆畫加入畫布，再拖曳調整位置、旋轉與粗細。', 'studio.short': '短', 'studio.medium': '中', 'studio.long': '長', 'studio.xlong': '特長',
   'studio.difficult': '難輸入部件', 'studio.incomplete': '區塊尚未填滿，暫時無法查詢。',
   'studio.editInPad': '在畫布上以「選取」工具調整筆畫即可。',
-  'studio.traceNote': 'Chrome／Edge 可經本機字體權限取得精確輪廓；其他瀏覽器以高解析描摹近似。',
+  'studio.traceNote': '分筆骨架取自 hanzi-writer-data（Arphic 授權），首次使用需連網，之後本機快取；離線時退回整體字形編輯。',
   'studio.editHint': '點選或框選筆畫；拖曳移動，角點縮放，頂點旋轉；右側部件按鈕可整字選取。',
   'char.title': '字形詳情', 'char.fontSupport': '五種本機字體獨立檢測', 'char.fontSupportHint': '每種字體單獨檢查收錄情況；缺字不會以其他字體替代。',
   'char.useInOutput': '以此字體輸出', 'char.buildFromIds': '在組字器中開啟', 'char.addCompare': '加入比較',
@@ -189,7 +190,7 @@ const zh = {
   'error.svg': 'SVG 匯出失敗。', 'error.ids': 'IDS 結構不合法。', 'error.notGlyph': '這不是可用的漢字。',
   'help.title': '使用說明', 'help.lede': '檢索、組字、造字與輸出的完整指引，以及技術限制說明。',
   'about.title': '資料、授權與技術', 'about.lede': '本站的資料來源、版本、授權與技術方案。',
-  'footer.note': 'Unicode 字庫檢索、造字工作台與字形輸出。所有字形均在您的瀏覽器本機處理。',
+  'footer.note': 'Unicode 字庫檢索、造字工作台與字形輸出。字形均在本機處理；分筆編輯時僅按字下載骨架資料。',
   'footer.data': 'Unicode 18.0 · Unihan · CHISE IDS'
 };
 
@@ -214,7 +215,7 @@ const en = {
   'about.fonts': 'SimHei, SimSun, KaiTi, FangSong and PMingLiU are used from the visitor’s device; no font files are distributed.',
   'about.fontCoverage': 'Code-point ranges extracted from the cmap tables of standard Windows font versions; no outlines or font binaries.',
   'about.readings': 'Readings',
-  'about.license': 'licence',
+  'about.hanziData': 'Per-character stroke skeletons for splitting an edited glyph into strokes; loaded per character on demand, Arphic Public Licence.', 'about.license': 'licence',
   'about.idsCount': 'With IDS', 'about.variantsCount': 'With variants', 'about.built': 'Built',
   'card.build': 'Compose and decompose glyphs with IDS operators, nested structures and difficult components.',
   'card.stroke': 'Write from zero, stroke by stroke; each stroke is regenerated in one of five font styles.',
@@ -265,10 +266,11 @@ const en = {
   'studio.vectorResult': 'Stroke-built result', 'studio.editedResult': 'Edited glyph', 'studio.editExportHint': 'Ready to export, or edit again.',
   'studio.edit': 'Edit glyph', 'studio.done': 'Done', 'studio.addStroke': 'Add stroke', 'studio.freehand': 'Freehand',
   'studio.strokeWeight': 'Weight', 'studio.strokeLibrary': 'Stroke library', 'studio.selectParent': 'Select parent',
+  'studio.splitMedians': 'Split into strokes: hanzi-writer skeletons partition the actual ink of the selected font. Click any stroke to edit it; counters stay open.', 'studio.splitOutlines': 'No per-stroke data: the whole glyph ink is edited as one object (counters preserved); move, scale or delete it as a unit.', 'studio.splitMixed': 'Some components are split into strokes; others are edited as whole glyph ink.',
   'studio.libraryHint': 'Click a stroke to add it, then drag, rotate and adjust its weight.', 'studio.short': 'Short', 'studio.medium': 'Medium', 'studio.long': 'Long', 'studio.xlong': 'Extra long',
   'studio.difficult': 'Difficult components', 'studio.incomplete': 'Fill every region before looking up.',
   'studio.editInPad': 'Use the Select tool on the pad to adjust strokes.',
-  'studio.traceNote': 'Chrome/Edge can read the installed font for exact contours; other browsers use a high-resolution trace.',
+  'studio.traceNote': 'Stroke skeletons come from hanzi-writer-data (Arphic licence); the first use loads them from the network and caches locally. Offline, editing falls back to the whole glyph.',
   'studio.editHint': 'Click or marquee-select strokes; drag to move, corners to scale, top handle to rotate. Component buttons select a whole part.',
   'char.title': 'Character detail', 'char.fontSupport': 'Five local fonts checked independently', 'char.fontSupportHint': 'Each font is tested separately; a missing glyph is never replaced by another font.',
   'char.useInOutput': 'Export in this font', 'char.buildFromIds': 'Open in builder', 'char.addCompare': 'Add to comparison',
@@ -367,7 +369,7 @@ const en = {
   'error.svg': 'SVG export failed.', 'error.ids': 'Invalid IDS structure.', 'error.notGlyph': 'This is not a usable Han character.',
   'help.title': 'Guide', 'help.lede': 'How to search, compose, construct and export; including technical limits.',
   'about.title': 'Data, Licences and Technology', 'about.lede': 'Sources, versions, licences and how this site is built.',
-  'footer.note': 'Unicode search, a composition studio and glyph export. Every glyph is processed locally in your browser.',
+  'footer.note': 'Unicode search, a composition studio and glyph export. Glyphs are processed locally; per-stroke editing only downloads a skeleton file for that character.',
   'footer.data': 'Unicode 18.0 · Unihan · CHISE IDS'
 };
 
@@ -392,7 +394,7 @@ const ja = {
   'about.fonts': 'SimHei、SimSun、KaiTi、FangSong、PMingLiU は端末のローカル書体を使用し、書体ファイルは配布しません。',
   'about.fontCoverage': 'Windows 標準書体の cmap から抽出したコードポイント範囲です。輪郭や書体バイナリは含みません。',
   'about.readings': '読みデータ',
-  'about.license': 'ライセンス',
+  'about.hanziData': '字形編集の分筆用の文字別骨格データ。文字ごとに必要時読み込み。Arphic Public Licence。', 'about.license': 'ライセンス',
   'about.idsCount': 'IDS あり', 'about.variantsCount': '異体字あり', 'about.built': 'ビルド日',
   'card.build': 'IDS 演算子で字形を分解・合成。入れ子構造と入力困難な部品に対応。',
   'card.stroke': 'ゼロから一画ずつ書き、5 種類の書体スタイルで筆画を再生成します。',
@@ -443,10 +445,11 @@ const ja = {
   'studio.vectorResult': '一画ずつの成果', 'studio.editedResult': '編集後の字形', 'studio.editExportHint': 'そのまま出力、または再編集できます。',
   'studio.edit': '字形を編集', 'studio.done': '編集完了', 'studio.addStroke': '筆画を追加', 'studio.freehand': '手描き',
   'studio.strokeWeight': '太さ', 'studio.strokeLibrary': '筆画ライブラリ', 'studio.selectParent': '親を選択',
+  'studio.splitMedians': '筆画ごとに分割しました。hanzi-writer の骨格で選択書体の実際の墨跡を分けています。任意の筆画をクリックして編集でき、内側は塗りつぶされません。', 'studio.splitOutlines': '分筆データがないため、字形全体の墨跡を一つの対象として編集します（内側は保持）。移動・拡大縮小・削除ができます。', 'studio.splitMixed': '一部は筆画ごと、残りは字形全体として表示しています。',
   'studio.libraryHint': '筆画をクリックして追加し、ドラッグ・回転・太さ調整ができます。', 'studio.short': '短', 'studio.medium': '中', 'studio.long': '長', 'studio.xlong': '超長',
   'studio.difficult': '入力困難な部品', 'studio.incomplete': '未完成のため検索できません。',
   'studio.editInPad': 'キャンバス上の「選択」ツールで筆画を調整できます。',
-  'studio.traceNote': 'Chrome/Edge はローカル書体から正確な輪郭を取得できます。他のブラウザは高解像度トレースで近似します。',
+  'studio.traceNote': '分筆の骨格は hanzi-writer-data（Arphic ライセンス）を使用します。初回はネットワークから取得し、以後ローカルにキャッシュします。オフライン時は字形全体の編集になります。',
   'studio.editHint': '筆画をクリックまたは範囲選択。ドラッグで移動、角で拡大縮小、上部ハンドルで回転。右の部品ボタンで部品全体を選択。',
   'char.title': '字形詳細', 'char.fontSupport': '5 種類のローカル書体を個別に検査', 'char.fontSupportHint': '書体ごとに収録を確認します。欠字を他の書体で代替することはありません。',
   'char.useInOutput': 'この書体で出力', 'char.buildFromIds': '組字画面で開く', 'char.addCompare': '比較に追加',
@@ -545,7 +548,7 @@ const ja = {
   'error.svg': 'SVG 出力に失敗しました。', 'error.ids': 'IDS 構造が不正です。', 'error.notGlyph': '有効な漢字ではありません。',
   'help.title': '使い方', 'help.lede': '検索・組字・造字・出力の手引きと技術的制約。',
   'about.title': 'データ・ライセンス・技術', 'about.lede': '出典、版、ライセンスと技術構成。',
-  'footer.note': 'Unicode 検索、造字スタジオ、字形出力。すべての字形はブラウザ内で処理されます。',
+  'footer.note': 'Unicode 検索、造字スタジオ、字形出力。字形はローカル処理です。分筆編集時のみ、その字の骨格データを取得します。',
   'footer.data': 'Unicode 18.0 · Unihan · CHISE IDS'
 };
 

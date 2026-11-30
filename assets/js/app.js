@@ -551,6 +551,7 @@ async function renderAbout(main) {
           <h2>${esc(t('about.sources'))}</h2>
           <ul>
             ${sources.map((s) => `<li><strong>${esc(s.name)}</strong> — version ${esc(s.version)}. <a href="${esc(s.licenseUrl)}" target="_blank" rel="noopener">${esc(s.license)}</a> · <a href="${esc(s.url)}" target="_blank" rel="noopener">source</a></li>`).join('') || '<li>Unicode UCD · Unihan · CHISE/cjkvi IDS</li>'}
+            <li><strong>hanzi-writer-data</strong> — ${esc(t('about.hanziData'))} <a href="https://github.com/chanind/hanzi-writer-data" target="_blank" rel="noopener">source</a></li>
             <li><strong>HanziLookupJS</strong> (handwriting recognition) — ${esc(t('about.hanzi'))} <a href="assets/vendor/HanziLookupJS-LICENSE-GPL-3.0.txt" target="_blank" rel="noopener">${esc(t('about.license'))}</a></li>
             <li><strong>Tesseract.js</strong> — ${esc(t('about.tesseract'))}</li>
             <li><strong>${esc(t('about.readings'))}</strong> — Unihan <code>kMandarin</code>, <code>kHanyuPinyin</code>, <code>kHangul</code>, <code>kVietnamese</code>; zhuyin derived locally at build time.</li>

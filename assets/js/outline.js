@@ -253,16 +253,29 @@ function rasterContours(ch, fontId, bold) {
   ctx.font = `${bold ? '700' : '400'} ${Math.round(side * 0.9)}px ${fontStack(fontId, 'serif')}`;
   ctx.fillText(ch, side / 2, side / 2);
   const data = ctx.getImageData(0, 0, side, side).data;
-  const thr = 127;
-  const alpha = (x, y) => (x < 0 || y < 0 || x >= side || y >= side ? 0 : data[(y * side + x) * 4 + 3]);
+  const alpha = new Uint8Array(side * side);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
+  const loops = traceAlphaMask(alpha, side, side).map((loop) => loop.map((p) => ({ x: p.x / side, y: p.y / side })));
+  return orientLoops(loops)
+    .map((loop) => smoothen(rdp(loop, 0.0008)))
+    .filter((loop) => loop.length >= 4);
+}
+
+/**
+ * Marching-squares contour extraction for an alpha mask (0-255).
+ * Returns closed loops in pixel coordinates.
+ */
+export function traceAlphaMask(alphaValues, width, height, threshold = 127) {
+  const thr = threshold;
+  const alpha = (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : alphaValues[y * width + x]);
   const segs = [];
   const interpolate = (x1, y1, x2, y2) => {
     const a1 = alpha(x1, y1), a2 = alpha(x2, y2);
     const t = (thr - a1) / ((a2 - a1) || 1);
     return [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t];
   };
-  for (let y = 0; y < side - 1; y++) {
-    for (let x = 0; x < side - 1; x++) {
+  for (let y = 0; y < height - 1; y++) {
+    for (let x = 0; x < width - 1; x++) {
       const tl = alpha(x, y) > thr ? 1 : 0;
       const tr = alpha(x + 1, y) > thr ? 1 : 0;
       const br = alpha(x + 1, y + 1) > thr ? 1 : 0;
@@ -307,7 +320,7 @@ function rasterContours(ch, fontId, bold) {
     if (used[i]) continue;
     used[i] = 1;
     const pts = [segs[i][0], segs[i][1]];
-    let startKey = key(segs[i][0]);
+    const startKey = key(segs[i][0]);
     let guard = 0;
     while (guard++ < 50000) {
       const end = pts[pts.length - 1];
@@ -321,15 +334,51 @@ function rasterContours(ch, fontId, bold) {
       pts.push(key(s[0]) === key(end) ? s[1] : s[0]);
     }
     if (pts.length >= 8 && key(pts[pts.length - 1]) === startKey) {
-      const loop = pts.slice(0, -1).map(([x, y]) => ({ x: x / side, y: y / side }));
-      const simplified = rdp(loop, 0.0008);
-      if (simplified.length >= 4) loops.push(smoothen(simplified));
+      loops.push(pts.slice(0, -1).map(([x, y]) => ({ x, y })));
     }
   }
   return loops;
 }
 
-function smoothen(points) {
+function polygonArea(loop) {
+  let a = 0;
+  for (let i = 0; i < loop.length; i++) {
+    const p = loop[i];
+    const q = loop[(i + 1) % loop.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a / 2;
+}
+
+function pointInLoop(pt, loop) {
+  let inside = false;
+  for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+    const a = loop[i], b = loop[j];
+    if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y || 1e-9) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+// Bitmap tracing returns closed boundaries without a guaranteed winding.
+// Outer boundaries run clockwise, holes counter-clockwise, so the glyph fills
+// with the non-zero rule and enclosed counters remain empty.
+export function orientLoops(loops) {
+  const depths = loops.map((loop, i) => {
+    const pt = loop[0];
+    let depth = 0;
+    for (let j = 0; j < loops.length; j++) {
+      if (i !== j && pointInLoop(pt, loops[j])) depth++;
+    }
+    return depth;
+  });
+  return loops.map((loop, i) => {
+    const area = polygonArea(loop);
+    const wantPositive = depths[i] % 2 === 0;
+    return (area >= 0) === wantPositive ? loop : loop.slice().reverse();
+  });
+}
+
+export function smoothen(points) {
   if (points.length < 6) return points;
   const out = [];
   for (let i = 0; i < points.length; i++) {
@@ -341,7 +390,7 @@ function smoothen(points) {
   return out;
 }
 
-function rdp(points, eps) {
+export function rdp(points, eps) {
   if (points.length < 5) return points;
   const keep = new Uint8Array(points.length);
   keep[0] = keep[points.length - 1] = 1;

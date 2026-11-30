@@ -71,10 +71,11 @@ export const ko = {
   'studio.vectorResult': '필획 조자 결과', 'studio.editedResult': '편집한 자형', 'studio.editExportHint': '바로 출력하거나 다시 편집할 수 있습니다.',
   'studio.edit': '자형 편집', 'studio.done': '편집 완료', 'studio.addStroke': '필획 추가', 'studio.freehand': '자유 그리기',
   'studio.strokeWeight': '굵기', 'studio.strokeLibrary': '필획 보관함', 'studio.selectParent': '상위 선택',
+  'studio.splitMedians': '필획별로 분할했습니다. hanzi-writer 골격으로 선택 서체의 실제 잉크를 나눕니다. 아무 필획이나 클릭해 편집하세요. 안쪽은 채워지지 않습니다.', 'studio.splitOutlines': '필획 자료가 없어 글자 전체 잉크를 하나의 대상으로 편집합니다(안쪽은 유지). 이동·확대·삭제할 수 있습니다.', 'studio.splitMixed': '일부 부품은 필획별, 나머지는 글자 전체로 표시합니다.',
   'studio.libraryHint': '필획을 클릭해 추가한 뒤 끌어서 이동·회전·굵기를 조정하세요.', 'studio.short': '짧게', 'studio.medium': '보통', 'studio.long': '길게', 'studio.xlong': '아주 길게',
   'studio.difficult': '입력하기 어려운 부품', 'studio.incomplete': '모든 구역을 채워야 검색할 수 있습니다.',
   'studio.editInPad': '캔버스의 선택 도구로 필획을 조정하세요.',
-  'studio.traceNote': 'Chrome/Edge는 로컬 서체에서 정확한 윤곽을 읽고, 다른 브라우저는 고해상도 추적으로 근사합니다.',
+  'studio.traceNote': '필획 골격은 hanzi-writer-data(Arphic 라이선스)에서 가져오며 처음 한 번 네트워크로 불러와 기기에 캐시합니다. 오프라인에서는 글자 전체 편집으로 대체됩니다.',
   'studio.editHint': '필획을 클릭하거나 범위 선택하세요. 끌어서 이동, 모서리로 확대·축소, 위 손잡이로 회전합니다. 오른쪽 부품 버튼은 부품 전체를 선택합니다.',
   'char.title': '자형 상세', 'char.fontSupport': '다섯 가지 로컬 서체를 개별 검사', 'char.fontSupportHint': '서체마다 따로 검사하며, 빠진 글자를 다른 서체로 대체하지 않습니다.',
   'char.useInOutput': '이 서체로 출력', 'char.buildFromIds': '조자기에서 열기', 'char.addCompare': '비교에 추가',
@@ -172,7 +173,7 @@ export const ko = {
   'error.fontCheck': '서체 검사 실패.', 'error.export': '자형 생성 실패.', 'error.png': 'PNG 내보내기 실패.',
   'error.svg': 'SVG 내보내기 실패.', 'error.ids': 'IDS 구조가 잘못되었습니다.', 'error.notGlyph': '사용할 수 있는 한자가 아닙니다.',
   'help.title': '사용 설명', 'help.lede': '검색·조자·조형·출력 안내와 기술적 한계.', 'about.title': '데이터·라이선스·기술', 'about.lede': '출처, 판본, 라이선스와 구현 방식.',
-  'footer.note': '유니코드 검색, 조자 작업대, 자형 출력. 모든 자형은 브라우저 안에서 처리됩니다.', 'footer.data': 'Unicode 18.0 · Unihan · CHISE IDS'
+  'footer.note': '유니코드 검색, 조자 작업대, 자형 출력. 자형은 기기에서 처리되며, 필획 편집 때만 해당 글자의 골격 자료를 내려받습니다.', 'footer.data': 'Unicode 18.0 · Unihan · CHISE IDS'
 };
 
 export const vi = {
@@ -246,10 +247,11 @@ export const vi = {
   'studio.vectorResult': 'Kết quả viết nét', 'studio.editedResult': 'Tự hình đã sửa', 'studio.editExportHint': 'Có thể xuất ngay hoặc sửa tiếp.',
   'studio.edit': 'Sửa tự hình', 'studio.done': 'Xong', 'studio.addStroke': 'Thêm nét', 'studio.freehand': 'Vẽ tay',
   'studio.strokeWeight': 'Độ đậm', 'studio.strokeLibrary': 'Thư viện nét', 'studio.selectParent': 'Chọn cấp trên',
+  'studio.splitMedians': 'Đã chia theo nét: dùng khung xương hanzi-writer để tách mực thật của phông đã chọn. Bấm nét nào để sửa; lòng chữ không bị tô đen.', 'studio.splitOutlines': 'Không có dữ liệu tách nét: chỉnh toàn bộ mực chữ như một đối tượng (giữ lòng chữ); có thể dời, phóng hoặc xóa cả chữ.', 'studio.splitMixed': 'Một số bộ phận đã tách nét, phần còn lại dùng toàn bộ mực chữ.',
   'studio.libraryHint': 'Bấm một nét để thêm, rồi kéo, xoay và chỉnh độ đậm.', 'studio.short': 'Ngắn', 'studio.medium': 'Vừa', 'studio.long': 'Dài', 'studio.xlong': 'Rất dài',
   'studio.difficult': 'Bộ phận khó nhập', 'studio.incomplete': 'Hãy điền đủ mọi vùng trước khi tra cứu.',
   'studio.editInPad': 'Dùng công cụ Chọn trên khung để chỉnh nét.',
-  'studio.traceNote': 'Chrome/Edge đọc phông đã cài để lấy đường viền chính xác; trình duyệt khác dùng truy vết độ phân giải cao.',
+  'studio.traceNote': 'Khung xương nét lấy từ hanzi-writer-data (giấy phép Arphic), tải mạng lần đầu rồi lưu cục bộ. Khi ngoại tuyến, chỉnh toàn bộ chữ.',
   'studio.editHint': 'Bấm hoặc quét chọn nét; kéo để dời, góc để phóng, tay nắm trên để xoay. Nút bộ phận chọn cả bộ phận.',
   'char.title': 'Chi tiết tự hình', 'char.fontSupport': 'Kiểm tra riêng năm phông cục bộ', 'char.fontSupportHint': 'Mỗi phông kiểm tra riêng; chữ thiếu không bị thay bằng phông khác.',
   'char.useInOutput': 'Xuất bằng phông này', 'char.buildFromIds': 'Mở trong xưởng ghép', 'char.addCompare': 'Thêm vào so sánh',
@@ -347,5 +349,5 @@ export const vi = {
   'error.fontCheck': 'Kiểm tra phông thất bại.', 'error.export': 'Tạo tự hình thất bại.', 'error.png': 'Xuất PNG thất bại.',
   'error.svg': 'Xuất SVG thất bại.', 'error.ids': 'Cấu trúc IDS không hợp lệ.', 'error.notGlyph': 'Đây không phải chữ Hán dùng được.',
   'help.title': 'Hướng dẫn', 'help.lede': 'Cách tra cứu, ghép, tạo và xuất; kèm giới hạn kỹ thuật.', 'about.title': 'Dữ liệu, giấy phép và kỹ thuật', 'about.lede': 'Nguồn, phiên bản, giấy phép và cách trang được xây dựng.',
-  'footer.note': 'Tra cứu Unicode, xưởng tạo chữ và xuất tự hình. Mọi tự hình xử lý trong trình duyệt.', 'footer.data': 'Unicode 18.0 · Unihan · CHISE IDS'
+  'footer.note': 'Tra cứu Unicode, xưởng tạo chữ và xuất tự hình. Tự hình xử lý cục bộ; chỉ khi sửa theo nét mới tải khung xương của chữ đó.', 'footer.data': 'Unicode 18.0 · Unihan · CHISE IDS'
 };

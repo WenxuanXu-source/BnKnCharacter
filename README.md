@@ -4,7 +4,7 @@
 
 A self-contained static web application for searching Unicode CJK ideographs and building glyphs in a single studio: one rice grid with region shapes, direct composition, stroke-by-stroke construction, handwriting, pinyin/zhuyin readings, structurally similar characters (50+), outline-level editing, and PNG/SVG export at typesetter-friendly physical sizes.
 
-No account, no server, no database, no tracking. Every glyph is processed in the visitor’s browser.
+No account, no server, no database, no tracking. Glyphs are processed in the visitor’s browser; entering the per-stroke editor may fetch a small skeleton file for that character from a public CDN (never the glyph image).
 
 ---
 
@@ -14,7 +14,7 @@ No account, no server, no database, no tracking. Every glyph is processed in the
 | --- | --- |
 | Studio (home) | One rice grid: select a region, apply a shape (whole, ⿰, ⿱, ⿲, ⿳, surrounds, overlay, mirror, rotation), type components, with a difficult-component palette. Regions split by each component's natural ink proportions and components fill their cells, so the result is a compact square with no central gap |
 | Composition result | Compact square glyph (Song regular by default), live font/weight switch, exact IDS lookup, pinyin/zhuyin/Korean/Vietnamese readings, 50+ structurally similar characters |
-| Glyph editing | Outline extraction from the current font (exact glyf reading in Chrome/Edge via Local Font Access, tracing fallback), marquee multi-select, move/scale/rotate/thicken/delete, freehand strokes, and a 19-type stroke library with four lengths per type (76 printed variants) in the current font and weight; undo/redo |
+| Glyph editing | The actual ink of the selected font is split into individual strokes using per-character skeletons (hanzi-writer-data); click any stroke to select it, marquee-select, move/scale/rotate/thicken/delete, freehand strokes, and a 19-type stroke library with four lengths per type (76 printed variants) in the current font and weight; counters stay open. Without skeleton data the whole glyph is edited as one object; undo/redo |
 | Character search | Character, code point, IDS, component (including nested components), radical, stroke count, Unicode block; similar-form suggestions |
 | Database | 102,999 CJK ideographs from Unicode 18.0.0 Unihan; 88,475 with IDS; 16,140 with variants |
 | Composition methods | Type a whole character, decompose it by IDS, or assemble regions; nested structures, all 16 IDS operators, a difficult-component palette and undo/redo |
@@ -44,7 +44,7 @@ assets/js/app.js            boot, hash router, search, character detail, help, a
 assets/js/studio.js         home studio: region grid, shapes, palette, result, similar forms
 assets/js/strokeStudio.js   stroke-by-stroke and handwriting pads inside the studio
 assets/js/glyphEditor.js    outline-level editor for the composed result
-assets/js/outline.js        TrueType glyf outlines + bitmap tracing fallback
+assets/js/outline.js        alpha-mask tracing, contour orientation, bitmap utilities
 assets/css/studio.css       studio, editor and size-check styles
 assets/js/data.js           dataset loading, search, IDS parsing, component index
 assets/js/fonts.js          local font loading, cmap coverage table, exact Local Font Access
@@ -94,6 +94,7 @@ Generated from the latest UCD at build time (currently **Unicode 18.0.0**, built
 | [CHISE IDS database via cjkvi-ids](https://github.com/cjkvi/cjkvi-ids) | IDS decompositions | CHISE-derived, GPL |
 | [HanziLookupJS](https://github.com/gugray/HanziLookupJS) + `mmah.json` | offline handwriting recognition | GPL-3.0; mmah data under the Arphic Public Licence |
 | [Tesseract.js](https://github.com/naptha/tesseract.js) + tessdata_fast | image OCR (loaded on demand) | Apache-2.0 |
+| [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data) (Make Me a Hanzi) | per-stroke skeletons used when editing a composed glyph (loaded per character on demand) | Arphic Public Licence |
 
 The character counts, block ranges, radical lists and IDS counts in the interface are read from `data/meta.json`; ranges are **not hard-coded** in the UI.
 
@@ -253,7 +254,8 @@ Run the data-integrity test with `node tests/data.test.mjs` (or `npm test`). Reb
 ### Known limitations
 
 - IDS layout is typographic approximation: regions follow component proportions and components fill their cells (no central gap), which can still look different from a hand-drawn typeface; complex surrounds may need manual adjustment in the editor.
-- Exact outline extraction reads installed TrueType `glyf` fonts through Local Font Access (Chrome/Edge, HTTPS or localhost). Browsers without that API use a high-resolution trace, which is approximate; CFF-only fonts also use the trace.
+- Per-stroke editing renders the selected font into a high-resolution mask and partitions that ink with skeletons from hanzi-writer-data. The first edit of a character fetches a small skeleton file from a CDN and caches it locally; without network or skeleton data, the whole glyph ink is edited as one grouped object. The traced outlines are an approximation, not the font’s original curves.
+- The composed (unedited) result and normal export use the font directly, so they remain exact.
 - Region proportions are derived from each component's ink size in the current font (clamped for extreme cases). They are typographic heuristics, not a font's internal composition table.
 - Similar-form ranking is a heuristic over IDS components, structure and stroke count; it is not a palaeographic similarity metric.
 - Readings come from Unihan; polyphonic characters list up to four readings in Unihan order.
