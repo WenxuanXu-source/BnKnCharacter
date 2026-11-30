@@ -1,0 +1,14 @@
+{
+  "name": "bnkn-character",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Wenxuan Xu’s Character — Unicode search, IDS composition and glyph export",
+  "type": "module",
+  "scripts": {
+    "serve": "python -m http.server 8787",
+    "test": "node tests/data.test.mjs",
+    "data": "node scripts/build-data.mjs",
+    "fonts": "node scripts/build-font-coverage.mjs C:/Windows/Fonts"
+  },
+  "license": "GPL-3.0"
+}

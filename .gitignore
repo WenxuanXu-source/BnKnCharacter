@@ -1,0 +1,6 @@
+scripts/cache/
+tests/edge-profile*/
+tests/*.png
+tests/edge-cdp/
+node_modules/
+.DS_Store
