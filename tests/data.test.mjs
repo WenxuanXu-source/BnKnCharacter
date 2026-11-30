@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { ko, vi } from '../assets/js/i18n-extra.js';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,6 +29,21 @@ assert.equal(ids.length, search.cps.length);
 const index = new Map(search.cps.map((cp, i) => [cp, i]));
 assert.ok(index.has(0x6728));
 assert.equal(ids[index.get(0x6c90)], '⿰氵木');
+
+const readings = json('data/readings.json');
+assert.ok(Object.keys(readings).length > 40000, 'readings should cover most CJK characters');
+assert.deepEqual(readings['4E00'].p, ['yī']);
+assert.deepEqual(readings['4E00'].z, ['ㄧ']);
+assert.ok(readings['6728'].p.includes('mù'));
+assert.ok(readings['6728'].z.includes('ㄇㄨˋ'));
+assert.ok(readings['6728'].k?.length);
+
+assert.ok(Object.keys(ko).length > 400, 'Korean dictionary should be complete');
+assert.ok(Object.keys(vi).length > 400, 'Vietnamese dictionary should be complete');
+for (const key of ['nav.studio', 'studio.title', 'similar.title', 'char.pinyin', 'export.sizeCheck']) {
+  assert.ok(ko[key], 'Korean key missing: ' + key);
+  assert.ok(vi[key], 'Vietnamese key missing: ' + key);
+}
 
 const radicals = json('data/radicals.json');
 assert.ok(radicals.length >= 214);
@@ -61,7 +77,7 @@ assert.ok(read('index.html').includes('character.wenxuanxu.uk'));
 assert.ok(read('assets/js/app.js').includes('Wenxuan Xu’s Character'));
 assert.ok(read('assets/js/app.js').includes('character.wenxuanxu.uk'));
 assert.ok(read('CNAME').trim() === 'character.wenxuanxu.uk');
-for (const f of ['assets/js/app.js', 'assets/css/styles.css', 'assets/vendor/hanzilookup.min.js', 'assets/vendor/mmah.json', 'data/meta.json', 'data/search.json', 'data/font-coverage.json']) {
+for (const f of ['assets/js/app.js', 'assets/js/studio.js', 'assets/js/strokeStudio.js', 'assets/js/glyphEditor.js', 'assets/js/outline.js', 'assets/js/i18n-extra.js', 'assets/css/styles.css', 'assets/css/studio.css', 'assets/vendor/hanzilookup.min.js', 'assets/vendor/mmah.json', 'data/meta.json', 'data/search.json', 'data/readings.json', 'data/font-coverage.json']) {
   assert.ok(fs.existsSync(path.join(root, f)), `missing ${f}`);
 }
 

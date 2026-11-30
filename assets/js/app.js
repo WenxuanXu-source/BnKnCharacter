@@ -1,7 +1,7 @@
 import { $, $$, el, esc, toast, copyText, svgIcon, cpHex, hexCp, isSingleChar, formatNumber, storage, openModal, confirmDialog, closeModal } from './util.js';
 import { t, getLocale, initI18n, onLocaleChange, applyStaticI18n, fontLabel } from './i18n.js';
 import { initTheme, onThemeChange } from './theme.js';
-import { loadMeta, loadRadicals, loadSearch, searchChars, lookupCp, lookupChar, blockFor, blockById, detectMode, isLoaded, parseIds, nodeComplete, recordAt } from './data.js';
+import { loadMeta, loadRadicals, loadSearch, loadReadings, searchChars, similarChars, lookupCp, lookupChar, blockFor, blockById, detectMode, isLoaded, parseIds, nodeComplete, recordAt } from './data.js';
 import { ensureLocalFonts, checkCoverage, FONTS, FONT_BY_ID, fontStack, fontStackCss, getFontState, enableExactFontAccess, clearCoverageCache, isExactEnabled, installedCount } from './fonts.js';
 import { openOutputPanel } from './outputModal.js';
 import { loadPublicGlyphs } from './libraryStore.js';
@@ -9,11 +9,8 @@ import { recordPreview } from './preview.js';
 import { HELP, ABOUT_EXTRA } from './helpContent.js';
 
 const NAV = [
+  { key: 'studio', path: '', hash: '#/' },
   { key: 'search', path: 'search', hash: '#/search' },
-  { key: 'build', path: 'build', hash: '#/build' },
-  { key: 'stroke', path: 'stroke', hash: '#/stroke' },
-  { key: 'draw', path: 'draw', hash: '#/draw' },
-  { key: 'handwrite', path: 'handwrite', hash: '#/handwrite' },
   { key: 'image', path: 'image', hash: '#/image' },
   { key: 'compare', path: 'compare', hash: '#/compare' },
   { key: 'library', path: 'library', hash: '#/library' },
@@ -53,133 +50,23 @@ function buildNav() {
 
 function setActiveNav() {
   const { path } = parseHash();
-  const active = path === 'char' ? 'search' : path === '' ? 'home' : path;
+  const active = path === 'char' ? 'search' : path;
   $$('[data-primary-nav] a').forEach((a) => a.classList.toggle('is-active', a.dataset.nav === active));
 }
 
 function routeTitle(path) {
   const map = {
-    '': 'home.tagline', search: 'nav.search', char: 'char.title', build: 'builder.title', stroke: 'stroke.title',
-    draw: 'draw.title', handwrite: 'handwrite.title', image: 'image.title', compare: 'compare.title',
+    '': 'studio.title', search: 'nav.search', char: 'char.title', build: 'studio.title', stroke: 'studio.title',
+    draw: 'studio.title', handwrite: 'studio.title', image: 'image.title', compare: 'compare.title',
     library: 'library.title', help: 'help.title', about: 'about.title'
   };
-  return t(map[path] || 'nav.home');
+  return t(map[path] || 'nav.studio');
 }
 
 /* ---------------------------------------------------------------- home */
-async function renderHome(main) {
-  const toolList = [
-    ['build', 'build', 'builder.title'], ['stroke', 'stroke', 'stroke.title'], ['draw', 'draw', 'draw.title'],
-    ['handwrite', 'handwrite', 'handwrite.title'], ['image', 'image', 'image.title'], ['compare', 'compare', 'compare.title'],
-    ['library', 'library', 'library.title'], ['help', 'help', 'guide']
-  ];
-  main.innerHTML = `
-    <div class="view">
-      <section class="home-hero">
-        <div class="home-hero-inner">
-          <div>
-            <div class="plaque">
-              <p class="plaque-name">Wenxuan Xu’s Character</p>
-              <p class="plaque-domain">character.wenxuanxu.uk</p>
-            </div>
-            <h1 class="lede" style="margin-top:26px;color:var(--muted);font-family:var(--font-body)">${esc(t('home.tagline'))}</h1>
-            <p class="lede">${esc(t('home.lede'))}</p>
-            <form class="hero-search" data-hero-search>
-              <div class="hero-search-bar">
-                <input type="text" name="q" aria-label="${esc(t('search.query'))}" placeholder="${esc(t('home.searchPlaceholder'))}" autocomplete="off" spellcheck="false" />
-                <select name="mode" aria-label="${esc(t('search.mode'))}">
-                  <option value="auto">${esc(t('search.modeAuto'))}</option>
-                  <option value="char">${esc(t('search.modeChar'))}</option>
-                  <option value="cp">${esc(t('search.modeCp'))}</option>
-                  <option value="ids">${esc(t('search.modeIds'))}</option>
-                  <option value="component">${esc(t('search.modeComponent'))}</option>
-                </select>
-                <button type="submit">${esc(t('common.search'))}</button>
-              </div>
-              <div class="hero-links">
-                <a href="#/search">${esc(t('home.advanced'))}</a>
-                <a href="#/stroke">${esc(t('nav.stroke'))}</a>
-                <a href="#/handwrite">${esc(t('nav.handwrite'))}</a>
-                <a href="#/image">${esc(t('nav.image'))}</a>
-                <a href="#/help">${esc(t('nav.guide'))}</a>
-              </div>
-            </form>
-            <div class="stats-strip">
-              <div class="stat-cell"><strong data-stat="chars">—</strong><span>${esc(t('home.statsCharacters'))}</span></div>
-              <div class="stat-cell"><strong data-stat="ids">—</strong><span>${esc(t('home.statsIds'))}</span></div>
-              <div class="stat-cell"><strong data-stat="blocks">—</strong><span>${esc(t('home.statsBlocks'))}</span></div>
-              <div class="stat-cell"><strong data-stat="unicode">—</strong><span>Unicode</span></div>
-            </div>
-          </div>
-          <aside class="frontispiece" aria-hidden="true">
-            <div class="frontispiece-grid"></div>
-            <div class="frontispiece-glyph">字</div>
-            <div class="frontispiece-caption"><span>U+5B57 · ⿱宀子</span><span class="gold">character.wenxuanxu.uk</span></div>
-          </aside>
-        </div>
-      </section>
-      <div class="container">
-        <section class="home-section">
-          <div class="section-head">
-            <div><div class="eyebrow">${esc(t('home.toolsTitle'))}</div><h2>${esc(t('home.toolsTitle'))}</h2><p>${esc(t('home.toolsLede'))}</p></div>
-          </div>
-          <div class="tool-grid">
-            ${toolList.map(([icon, path, titleKey], i) => `
-              <a class="tool-card" href="#/${path}">
-                <span class="tc-index">${String(i + 1).padStart(2, '0')}</span>
-                <svg class="tc-icon" viewBox="0 0 24 24" aria-hidden="true">${svgIcon(icon).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>
-                <h3>${esc(t(titleKey))}</h3>
-                <p>${esc(t('card.' + (path === 'help' ? 'guide' : path)))}</p>
-                <span class="tc-go">${esc(t('common.open'))} →</span>
-              </a>`).join('')}
-          </div>
-        </section>
-        <div class="home-lower">
-          <section>
-            <div class="section-head"><div><div class="eyebrow">Unicode</div><h2>${esc(t('home.blocksTitle'))}</h2><p>${esc(t('home.blocksLede'))}</p></div></div>
-            <div class="block-list" data-block-list><div class="hint">${esc(t('common.loading'))}</div></div>
-          </section>
-          <aside class="stack">
-            <div class="notice"><strong>${esc(t('home.aboutTitle'))}</strong><br>${esc(t('home.aboutBody'))}</div>
-            <div class="card card-pad stack-sm">
-              <div class="eyebrow" style="margin-bottom:2px">${esc(t('home.workflowTitle'))}</div>
-              <div class="hint">${esc(t('home.workflowBody'))}</div>
-              <a class="btn small" href="#/help">${esc(t('home.readGuide'))}</a>
-            </div>
-          </aside>
-        </div>
-      </div>
-    </div>
-  `;
-  main.querySelector('[data-hero-search]').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const q = String(fd.get('q') || '').trim();
-    const mode = String(fd.get('mode') || 'auto');
-    go(`#/search?q=${encodeURIComponent(q)}&mode=${mode}`);
-  });
-  try {
-    const meta = await loadMeta();
-    const stat = (key) => main.querySelector(`[data-stat="${key}"]`);
-    if (stat('chars')) stat('chars').textContent = formatNumber(meta.counts.characters);
-    if (stat('ids')) stat('ids').textContent = formatNumber(meta.counts.withIds);
-    if (stat('blocks')) stat('blocks').textContent = formatNumber(meta.counts.blocks);
-    if (stat('unicode')) stat('unicode').textContent = meta.unicodeVersion;
-    const list = main.querySelector('[data-block-list]');
-    if (list) {
-      list.innerHTML = '';
-      for (const b of meta.blocks) {
-        const a = el('a', { class: 'block-link', href: `#/search?block=${encodeURIComponent(b.id)}` }, [
-          el('span', { text: b.name }),
-          el('span', { text: formatNumber(b.count) })
-        ]);
-        list.append(a);
-      }
-    }
-  } catch (err) {
-    console.error(err);
-    main.querySelector('[data-block-list]').innerHTML = `<div class="error-text">${esc(t('error.data'))}</div>`;
-  }
+async function renderHome(main, params) {
+  const { mount } = await import('./studio.js');
+  cleanup = await mount(main, params) || null;
 }
 
 /* ---------------------------------------------------------------- search */
@@ -343,6 +230,46 @@ async function renderSearch(main, params) {
   };
   renderSummary();
   renderRows();
+  if (q && (effectiveMode === 'char' || effectiveMode === 'ids')) {
+    resultsBox.insertAdjacentElement('afterend', similarPanel(q));
+  }
+}
+
+/* ---------------------------------------------------------------- similar forms */
+function similarPanel(query, { title = t('similar.title'), lede = t('similar.lede') } = {}) {
+  const panel = el('section', { class: 'similar-panel' });
+  panel.innerHTML = `
+    <div class="section-head" style="margin-bottom:12px">
+      <div><div class="eyebrow">${esc(t('similar.eyebrow'))}</div><h2 style="font-size:1.3rem">${esc(title)}</h2><p>${esc(lede)}</p></div>
+      <span class="badge" data-sim-count></span>
+    </div>
+    <div class="similar-grid" data-sim-grid><span class="hint">${esc(t('similar.analyzing'))}</span></div>`;
+  const grid = panel.querySelector('[data-sim-grid]');
+  const count = panel.querySelector('[data-sim-count]');
+  const fill = (items) => {
+    if (!panel.isConnected) return;
+    grid.innerHTML = '';
+    if (!items.length) {
+      grid.innerHTML = `<span class="hint">${esc(t('similar.empty'))}</span>`;
+      return;
+    }
+    count.textContent = t('similar.count', { n: items.length });
+    for (const rec of items) {
+      const a = el('a', { class: 'similar-chip', href: `#/char/${rec.cp.toString(16).toUpperCase()}`, title: `${rec.text || rec.char} ${rec.cpText}${rec.ids ? ' · ' + rec.ids : ''}` }, [
+        el('span', { class: 'g', text: rec.char }),
+        el('span', { class: 'c', text: rec.cpText.replace(/^U\+/, '') })
+      ]);
+      grid.append(a);
+    }
+  };
+  const run = () => {
+    let items = [];
+    try { items = similarChars(query, { limit: 60 }); } catch (err) { console.error(err); }
+    fill(items);
+  };
+  if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 900 });
+  else setTimeout(run, 40);
+  return panel;
 }
 
 function lookupIndex(i) {
@@ -421,6 +348,9 @@ async function renderChar(main, cpText) {
               <div class="meta-cell"><dt>${esc(t('common.strokes'))}</dt><dd>${rec.strokes ?? '—'}</dd></div>
             </dl>
           </div>
+          <div class="readings" data-readings>
+            <span class="reading-loading hint">${esc(t('common.loading'))}</span>
+          </div>
           <div class="char-actions">
             <button class="btn primary" data-use-font>${svgIcon('font')} ${esc(t('char.useInOutput'))}</button>
             <button class="btn" data-build-ids>${svgIcon('build')} ${esc(t('char.buildFromIds'))}</button>
@@ -465,6 +395,25 @@ async function renderChar(main, cpText) {
       </div>
     </div>
   `;
+  fillReadings(main, rec);
+  async function fillReadings(root, record) {
+    const box = root.querySelector('[data-readings]');
+    if (!box) return;
+    let data = null;
+    try { data = await loadReadings(); } catch {}
+    if (!root.isConnected) return;
+    const r = data?.[record.cpText.replace(/^U\+/i, '').toUpperCase()];
+    const rows = [];
+    if (r?.p?.length) rows.push(['char.pinyin', r.p.join(' · ')]);
+    if (r?.z?.length) rows.push(['char.zhuyin', r.z.join(' · ')]);
+    if (r?.k?.length) rows.push(['char.korean', r.k.join(' · ')]);
+    if (r?.v?.length) rows.push(['char.vietnamese', r.v.join(' · ')]);
+    if (!rows.length) {
+      box.innerHTML = `<span class="hint">${esc(t('char.noReading'))}</span>`;
+      return;
+    }
+    box.innerHTML = rows.map(([key, value]) => `<div class="reading-row"><span class="reading-label">${esc(t(key))}</span><span class="reading-values">${esc(value)}</span></div>`).join('');
+  }
   main.querySelector('[data-copy-ids]')?.addEventListener('click', async () => {
     (await copyText(rec.ids)) ? toast(t('common.copied'), 'success') : toast(t('export.copyFailed'), 'error');
   });
@@ -532,6 +481,8 @@ async function renderChar(main, cpText) {
   }
   await refreshFontCards(main, rec);
   renderPublicCandidates(main, rec);
+  const detailBody = main.querySelector('.page-body');
+  if (detailBody && rec.ids) detailBody.append(similarPanel(rec.char));
   const exactNote = isExactEnabled() ? '' : '';
   if (exactNote) toast(exactNote);
 
@@ -584,7 +535,7 @@ async function renderHelp(main) {
   main.innerHTML = `
     <div class="view container narrow">
       <div class="page-heading"><div class="eyebrow">${esc(t('nav.guide'))}</div><h1>${esc(t('help.title'))}</h1><p>${esc(t('help.lede'))}</p></div>
-      <div class="page-body prose">${HELP[getLocale()] || HELP['zh-Hant']}</div>
+      <div class="page-body prose">${HELP[getLocale()] || HELP.en || HELP['zh-Hant']}</div>
     </div>`;
 }
 
@@ -602,10 +553,11 @@ async function renderAbout(main) {
             ${sources.map((s) => `<li><strong>${esc(s.name)}</strong> — version ${esc(s.version)}. <a href="${esc(s.licenseUrl)}" target="_blank" rel="noopener">${esc(s.license)}</a> · <a href="${esc(s.url)}" target="_blank" rel="noopener">source</a></li>`).join('') || '<li>Unicode UCD · Unihan · CHISE/cjkvi IDS</li>'}
             <li><strong>HanziLookupJS</strong> (handwriting recognition) — ${esc(t('about.hanzi'))} <a href="assets/vendor/HanziLookupJS-LICENSE-GPL-3.0.txt" target="_blank" rel="noopener">${esc(t('about.license'))}</a></li>
             <li><strong>Tesseract.js</strong> — ${esc(t('about.tesseract'))}</li>
+            <li><strong>${esc(t('about.readings'))}</strong> — Unihan <code>kMandarin</code>, <code>kHanyuPinyin</code>, <code>kHangul</code>, <code>kVietnamese</code>; zhuyin derived locally at build time.</li>
             <li><strong>Fonts</strong> — ${esc(t('about.fonts'))}</li>
             <li><strong>Font coverage reference</strong> — ${esc(t('about.fontCoverage'))}</li>
           </ul>
-          ${ABOUT_EXTRA[getLocale()] || ABOUT_EXTRA['zh-Hant']}
+          ${ABOUT_EXTRA[getLocale()] || ABOUT_EXTRA.en || ABOUT_EXTRA['zh-Hant']}
           <h2>${esc(t('about.indexStats'))}</h2>
           <div class="meta-grid">
             <div class="meta-cell"><dt>Unicode</dt><dd>${esc(meta?.unicodeVersion || '—')}</dd></div>
@@ -622,13 +574,16 @@ async function renderAbout(main) {
 
 /* ---------------------------------------------------------------- router */
 const LAZY = {
-  build: () => import('./builder.js').then((m) => m.mount),
-  stroke: () => import('./stroke.js').then((m) => m.mount),
-  draw: () => import('./draw.js').then((m) => m.mount),
-  handwrite: () => import('./handwrite.js').then((m) => m.mount),
   image: () => import('./ocr.js').then((m) => m.mount),
   compare: () => import('./compare.js').then((m) => m.mount),
   library: () => import('./library.js').then((m) => m.mount)
+};
+
+const STUDIO_ALIASES = {
+  build: 'compose',
+  stroke: 'stroke',
+  draw: 'stroke',
+  handwrite: 'handwrite'
 };
 
 async function renderRoute() {
@@ -646,12 +601,21 @@ async function renderRoute() {
   window.scrollTo({ top: 0, behavior: 'instant' });
   document.title = `${routeTitle(path)} — Wenxuan Xu’s Character`;
   try {
-    if (path === '' || path === 'home') await renderHome(main);
+    if (path === '' || path === 'home') await renderHome(main, params);
     else if (path === 'search') await renderSearch(main, params);
     else if (path === 'char') await renderChar(main, sub || params.get('cp'));
     else if (path === 'help') await renderHelp(main);
     else if (path === 'about') await renderAbout(main);
-    else if (LAZY[path]) {
+    else if (STUDIO_ALIASES[path]) {
+      const q = new URLSearchParams(params);
+      q.set('mode', STUDIO_ALIASES[path]);
+      if (path === 'build') {
+        if (sub) q.set('ids', decodeURIComponent(sub));
+        if (params.get('seed')) q.set('seed', params.get('seed'));
+      }
+      history.replaceState(null, '', '#/?' + q.toString());
+      await renderHome(main, q);
+    } else if (LAZY[path]) {
       const loader = LAZY[path];
       const mount = await loader();
       if (token !== renderToken) return;

@@ -2,7 +2,7 @@
 
 **character.wenxuanxu.uk** — An online Chinese character database and glyph construction platform.
 
-A self-contained static web application for searching Unicode CJK ideographs, composing glyphs with IDS, constructing characters stroke by stroke or by free drawing, checking local font coverage, and exporting glyphs as PNG or SVG at typesetter-friendly physical sizes.
+A self-contained static web application for searching Unicode CJK ideographs and building glyphs in a single studio: one rice grid with region shapes, direct composition, stroke-by-stroke construction, handwriting, pinyin/zhuyin readings, structurally similar characters (50+), outline-level editing, and PNG/SVG export at typesetter-friendly physical sizes.
 
 No account, no server, no database, no tracking. Every glyph is processed in the visitor’s browser.
 
@@ -12,19 +12,23 @@ No account, no server, no database, no tracking. Every glyph is processed in the
 
 | Area | Implementation |
 | --- | --- |
-| Character search | Character, code point, IDS, component (including nested components), radical, stroke count, Unicode block |
+| Studio (home) | One rice grid: select a region, apply a shape (whole, ⿰, ⿱, ⿲, ⿳, surrounds, overlay, mirror, rotation), type components, with a difficult-component palette. Regions split by each component's natural ink proportions and components fill their cells, so the result is a compact square with no central gap |
+| Composition result | Compact square glyph (Song regular by default), live font/weight switch, exact IDS lookup, pinyin/zhuyin/Korean/Vietnamese readings, 50+ structurally similar characters |
+| Glyph editing | Outline extraction from the current font (exact glyf reading in Chrome/Edge via Local Font Access, tracing fallback), marquee multi-select, move/scale/rotate/thicken/delete, freehand strokes, and a 19-type stroke library with four lengths per type (76 printed variants) in the current font and weight; undo/redo |
+| Character search | Character, code point, IDS, component (including nested components), radical, stroke count, Unicode block; similar-form suggestions |
 | Database | 102,999 CJK ideographs from Unicode 18.0.0 Unihan; 88,475 with IDS; 16,140 with variants |
-| Character Builder | Hierarchical IDS tree editor with all 16 IDS operators, nested slots, common/special/stroke component palettes, component search, custom character input, undo/redo |
-| Stroke-by-Stroke Construction | Recognises stroke type from ink; regenerates each stroke from a parametric template for one of five font styles; per-stroke move/rotate/scale/width/type/edit/delete |
-| Free Drawing | Pen, line, curve, arc; mouse/stylus/touch; select, move, scale, rotate, delete; undo/redo/clear; true vector SVG |
-| Fonts | SimHei, SimSun, KaiTi, FangSong, PMingLiU; Regular/Bold; each font checked independently |
-| Type size | Traditional Chinese sizes and arbitrary points; automatic pt → px conversion at 96 PPI |
+| Composition methods | Type a whole character, decompose it by IDS, or assemble regions; nested structures, all 16 IDS operators, a difficult-component palette and undo/redo |
+| Stroke mode | Recognises stroke type from ink; regenerates parametric strokes in the selected font; place printed strokes from a 19-type library; per-stroke move/rotate/scale/width/type/delete; changing font or weight redraws existing strokes |
+| Freehand mode | Ribbon strokes drawn in the same grid, editable together with printed strokes; true vector output |
+| Fonts | SimHei, SimSun, KaiTi, FangSong, PMingLiU; Regular/Bold; installed detection by family probe (works even if `local()` is blocked); coverage uses exact cmap, the reference table, or an ink probe |
+| Type size | Traditional Chinese sizes and arbitrary points; em-box sizing at 96 PPI; built-in size check against No. 5 body text |
 | Export | Transparent PNG with pHYs DPI metadata, resolution multipliers, customized pixel size; SVG with physical `width`/`height` in points |
-| Handwriting | Offline recognition with HanziLookupJS (~9,500 characters), candidates linked to the database |
+| Handwriting | Offline recognition with HanziLookupJS (~9,500 characters); candidates expanded to 50+ similar forms and linked to the database |
+| Readings | Pinyin, zhuyin, Hangul and Vietnamese readings from Unihan (44,354 characters) |
 | Image OCR | Tesseract.js with `chi_tra` / `chi_sim`, crop box, paste/drop/upload; lazy-loaded from CDN |
 | Comparison | Side-by-side cards, independent font/size/bold, separate PNG/SVG downloads |
 | Library | Local IndexedDB saves; public glyph candidates via reviewed GitHub Issues; matching candidates appear on character detail pages |
-| Languages | 繁體中文 (default), English, 日本語 |
+| Languages | 繁體中文 (default), English, 日本語, 한국어, Tiếng Việt |
 | Themes | Light, dark, system default |
 
 ---
@@ -36,7 +40,12 @@ This is a **static site with no build step and no runtime server**. It is deploy
 ```
 index.html                  single-page application shell
 assets/css/styles.css       brand-derived design system, light/dark tokens, responsive layout
-assets/js/app.js            boot, hash router, home, search, character detail, help, about
+assets/js/app.js            boot, hash router, search, character detail, help, about
+assets/js/studio.js         home studio: region grid, shapes, palette, result, similar forms
+assets/js/strokeStudio.js   stroke-by-stroke and handwriting pads inside the studio
+assets/js/glyphEditor.js    outline-level editor for the composed result
+assets/js/outline.js        TrueType glyf outlines + bitmap tracing fallback
+assets/css/studio.css       studio, editor and size-check styles
 assets/js/data.js           dataset loading, search, IDS parsing, component index
 assets/js/fonts.js          local font loading, cmap coverage table, exact Local Font Access
 assets/js/glyph.js          IDS layout, text/vector measurement, canvas/SVG/PNG rendering
@@ -51,6 +60,7 @@ assets/js/library.js        local/public glyph library
 assets/js/libraryStore.js   IndexedDB + GitHub Issue submission
 assets/js/i18n.js           zh-Hant / en / ja vocabulary
 assets/js/helpContent.js    trilingual guide and data/licence notes
+data/readings.json          Unihan pinyin, zhuyin, Hangul and Vietnamese readings
 data/                       generated indices and reference coverage table
 assets/vendor/              HanziLookupJS + mmah.json + GPL licence
 scripts/                    data fetch/build scripts
@@ -80,7 +90,7 @@ Generated from the latest UCD at build time (currently **Unicode 18.0.0**, built
 | Source | Used for | Licence |
 | --- | --- | --- |
 | [Unicode UCD: Blocks.txt, UnicodeData.txt, CJKRadicals.txt](https://www.unicode.org/Public/UCD/latest/ucd/) | dynamic block ranges, Kangxi radical names/strokes | [Unicode Terms of Use](https://www.unicode.org/terms_of_use.html) |
-| [Unihan.zip](https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip) | `kRSUnicode`, `kTotalStrokes`, variant fields | Unicode Terms of Use |
+| [Unihan.zip](https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip) | `kRSUnicode`, `kTotalStrokes`, variant fields, `kMandarin`/`kHanyuPinyin`/`kHangul`/`kVietnamese` readings | Unicode Terms of Use |
 | [CHISE IDS database via cjkvi-ids](https://github.com/cjkvi/cjkvi-ids) | IDS decompositions | CHISE-derived, GPL |
 | [HanziLookupJS](https://github.com/gugray/HanziLookupJS) + `mmah.json` | offline handwriting recognition | GPL-3.0; mmah data under the Arphic Public Licence |
 | [Tesseract.js](https://github.com/naptha/tesseract.js) + tessdata_fast | image OCR (loaded on demand) | Apache-2.0 |
@@ -92,6 +102,7 @@ The character counts, block ranges, radical lists and IDS counts in the interfac
 ```bash
 bash scripts/fetch-data.sh       # Downloads UCD + Unihan + cjkvi-ids into scripts/cache
 node scripts/build-data.mjs      # Writes data/search.json, variants, radicals, components, meta
+python scripts/build-readings.py # Writes data/readings.json (pinyin, zhuyin, Hangul, Vietnamese)
 ```
 
 The generated files are committed so GitHub Pages needs no build step.
@@ -106,13 +117,15 @@ ranges — no glyph outlines and no font files. Regenerate it on a Windows machi
 node scripts/build-font-coverage.mjs "C:/Windows/Fonts"
 ```
 
+Installation is detected by a rendered family probe as well as `FontFace(local())`, so a font is usable whenever the operating system provides it, even if `local()` is blocked.
+
 At runtime coverage is resolved in this order:
 
 1. **Exact** — Chrome/Edge with Local Font Access permission (`queryLocalFonts()`), parsed from the installed font’s own `cmap`.
 2. **Reference table** — the bundled ranges for the standard Windows fonts.
-3. **Estimated** — a pixel comparison fallback for non-standard font versions, clearly marked “estimated”.
+3. **Probe** — when a code point is outside the table or the table reports it absent, the installed family is rendered and compared with a missing-family sentinel. If the family actually contains the glyph it is accepted and marked “estimated”.
 
-A missing glyph in one font is never substituted with another font. Export is blocked and explained when the selected font does not contain the glyph or is not installed.
+A missing glyph in one font is never substituted with another font. Export is blocked only when the selected font is not installed or its glyph is confirmed absent.
 
 **No font files are distributed.** The five fonts are used from the visitor’s device. macOS and Linux normally do not include them; users must install the fonts if they want those styles.
 
@@ -128,10 +141,15 @@ CSS px = pt × 96 / 72
 
 Examples: 初號 42 pt = 56 px, 小四 12 pt = 16 px, 五號 10.5 pt = 14 px.
 
+The square output is the **em box**. Glyphs are placed in the em box rather than
+fitted to their ink, so a 12 pt image has the same size as 12 pt body text. The
+glyph-ratio control defaults to 100%; the export panel also shows a size check
+against No. 5 body text at 96 DPI.
+
 - Traditional sizes: 初號 42, 小初 36, 一號 26, 小一 24, 二號 22, 小二 18, 三號 16, 小三 15, 四號 14, 小四 12, 五號 10.5, 小五 9, 六號 7.5 pt.
 - Arbitrary points are accepted and synchronised with the size selector.
 - Output is a square em face. Actual ink is measured with Canvas TextMetrics, centred, and padded; glyph ratio, horizontal/vertical scale, offsets, and separate left/right and top/bottom margins are adjustable.
-- **PNG**: transparent by default, with a `pHYs` chunk written at 96 PPI × resolution multiplier. A ×4 export of 12 pt is 64 × 64 px at 384 PPI — still 4.23 mm physically.
+- **PNG**: transparent by default, with a `pHYs` chunk written at 96 PPI × resolution multiplier. A ×4 export of 12 pt is 64 × 64 px at 384 PPI — still 4.23 mm physically. Word reads pixel dimensions at 96 DPI if it ignores the metadata, which is why ×1 is the default for paste-into-document work.
 - **SVG**: `width`/`height` are in points, `viewBox` matches the em pixel face, so word processors insert it at the intended physical size.
 
 ### SVG portability
@@ -163,7 +181,7 @@ The output is a portable vector glyph.
 
 ## 6. Handwriting and OCR
 
-- **Handwriting** runs entirely offline. `HanziLookupJS` and `mmah.json` are bundled; the engine covers about 9,500 characters. Results are matched against this site’s index, classified into base/extended blocks, and can be sent to the builder if unencoded.
+- **Handwriting** runs entirely offline. `HanziLookupJS` and `mmah.json` are bundled; the engine covers about 9,500 characters. Results are matched against this site’s index, classified into base/extended blocks, expanded with structurally similar candidates (50+), and can be loaded into the studio if unencoded.
 - **OCR** loads Tesseract.js and the `chi_tra` or `chi_sim` model from public CDNs on first use (several MB). The image is processed locally, cropped, padded, grayscaled and (for dark backgrounds) inverted; PSM 10/7/6 are tried in order. Images are never uploaded.
   - The OCR is intended for modern print and ordinary handwriting. It is **not** a palaeographic OCR and does not claim high accuracy on rare or stylised forms.
 
@@ -211,6 +229,7 @@ Data scripts need Node.js 20+; the site itself does not.
 
 ```bash
 node scripts/build-data.mjs
+python scripts/build-readings.py
 node scripts/build-font-coverage.mjs "C:/Windows/Fonts"
 ```
 
@@ -229,11 +248,15 @@ The following were verified in Chromium/Edge during development:
 - OCR of a rendered `永` with a crop box returns a Han candidate (OCR may misrecognise similar forms; this is a documented limitation, not a fake result).
 - Language switching preserves the current builder tree; theme modes persist; mobile layout has no horizontal overflow at 390 px.
 
-Run the data-integrity test with `node tests/data.test.mjs` (or `npm test`). The test validates counts, block ranges, every bundled IDS tree, component/radical data, font coverage, asset references and the exact plaque text. `tests/` is excluded from deployment by the workflow.
+Run the data-integrity test with `node tests/data.test.mjs` (or `npm test`). Rebuild readings with `python scripts/build-readings.py` after downloading `Unihan.zip` into `scripts/cache/`. The test validates counts, block ranges, every bundled IDS tree, component/radical data, font coverage, asset references and the exact plaque text. `tests/` is excluded from deployment by the workflow.
 
 ### Known limitations
 
-- IDS layout is typographic approximation, not a font’s internal composition table. Complex surrounds may need manual adjustment in free drawing.
+- IDS layout is typographic approximation: regions follow component proportions and components fill their cells (no central gap), which can still look different from a hand-drawn typeface; complex surrounds may need manual adjustment in the editor.
+- Exact outline extraction reads installed TrueType `glyf` fonts through Local Font Access (Chrome/Edge, HTTPS or localhost). Browsers without that API use a high-resolution trace, which is approximate; CFF-only fonts also use the trace.
+- Region proportions are derived from each component's ink size in the current font (clamped for extreme cases). They are typographic heuristics, not a font's internal composition table.
+- Similar-form ranking is a heuristic over IDS components, structure and stroke count; it is not a palaeographic similarity metric.
+- Readings come from Unihan; polyphonic characters list up to four readings in Unihan order.
 - Free drawing can use an IDS/character as a tracing reference, but the reference layer is not included in the export.
 - The reference coverage table describes standard Windows font versions; use exact Local Font Access on Chrome/Edge for the installed file.
 - Handwriting covers ~9,500 characters; others must be constructed.

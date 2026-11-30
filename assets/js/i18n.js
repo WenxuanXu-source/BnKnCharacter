@@ -1,9 +1,12 @@
 import { storage } from './util.js';
+import { ko, vi } from './i18n-extra.js';
 
 export const LOCALES = [
   { id: 'zh-Hant', label: '繁體中文', short: '繁', htmlLang: 'zh-Hant' },
   { id: 'en', label: 'English', short: 'EN', htmlLang: 'en' },
-  { id: 'ja', label: '日本語', short: '日', htmlLang: 'ja' }
+  { id: 'ja', label: '日本語', short: '日', htmlLang: 'ja' },
+  { id: 'ko', label: '한국어', short: '한', htmlLang: 'ko' },
+  { id: 'vi', label: 'Tiếng Việt', short: 'VI', htmlLang: 'vi' }
 ];
 const KEY = 'bnkc-locale';
 const listeners = new Set();
@@ -32,6 +35,7 @@ const zh = {
   'about.tesseract': '圖片 OCR（Apache-2.0）與 tessdata_fast 模型，按需從公開 CDN 載入，不隨站分發。',
   'about.fonts': 'SimHei、SimSun、KaiTi、FangSong、PMingLiU 皆使用訪客本機字體；本站不分發字體檔。',
   'about.fontCoverage': '由 Windows 標準字體版本 cmap 擷取的碼位範圍，不含字形輪廓或字型二進位。',
+  'about.readings': '字音資料',
   'about.license': '授權',
   'about.idsCount': '含 IDS', 'about.variantsCount': '含異體', 'about.built': '建置日期',
   'card.build': '以 IDS 操作符逐層拆解與組合字形，支援多層嵌套與難輸入部件。',
@@ -67,6 +71,27 @@ const zh = {
   'search.loadMore': '載入更多', 'search.placeholder': '輸入檢索內容…', 'search.anyRadical': '不限部首',
   'search.anyStrokes': '不限筆畫', 'search.anyBlock': '全部字庫', 'search.componentHint': '多部件可連寫，如「氵木」。',
   'search.buildForQuery': '檢索不到？直接造字',
+  'similar.eyebrow': '聯想', 'similar.title': '形近字聯想', 'similar.lede': '依部件、結構與筆畫數排序的字庫候選，至少五十個，可繼續檢索或送入組字。',
+  'similar.analyzing': '正在比對字形結構…', 'similar.empty': '暫無形近字資料。', 'similar.count': '{n} 個候選',
+  'nav.studio': '造字工作台',
+  'studio.eyebrow': '造字工作台', 'studio.title': '漢字造字工作台',
+  'studio.lede': '一個米字格，四種造字方式：直接組字、逐筆書寫、手寫識別與成果編輯。右側即時生成緊湊的方塊字，並給出五十個以上的形近字。',
+  'studio.modeCompose': '組字／輸入', 'studio.modeStroke': '逐筆造字', 'studio.modeHandwrite': '手寫輸入',
+  'studio.shape': '區塊形態', 'studio.shapeWhole': '整體（單格）',
+  'studio.inputPlaceholder': '在選定區塊輸入漢字或部件…', 'studio.oneChar': '一次只能輸入一個漢字或部件。',
+  'studio.regionFull': '此區塊已填滿，請先選擇子區塊或清除。', 'studio.decompose': '依 IDS 拆解',
+  'studio.decomposeNone': '此區塊沒有可拆解的漢字。', 'studio.lookup': '查詢',
+  'studio.result': '造字成果', 'studio.resultTitle': '方塊字形', 'studio.resultEmpty': '在左側輸入部件，右側即時生成方塊字。',
+  'studio.notEncoded': '字庫未收錄 · 可輸出', 'studio.components': '部件數',
+  'studio.similarHint': '組出字形後顯示形近字。', 'studio.vectorizing': '正在提取字形輪廓…',
+  'studio.vectorResult': '逐筆造字成果', 'studio.editedResult': '編輯後字形', 'studio.editExportHint': '可直接輸出，或再次編輯。',
+  'studio.edit': '編輯字形', 'studio.done': '完成編輯', 'studio.addStroke': '新增筆畫', 'studio.freehand': '手繪',
+  'studio.strokeWeight': '加粗量', 'studio.strokeLibrary': '筆畫庫', 'studio.selectParent': '選取上一層',
+  'studio.libraryHint': '點選筆畫加入畫布，再拖曳調整位置、旋轉與粗細。', 'studio.short': '短', 'studio.medium': '中', 'studio.long': '長', 'studio.xlong': '特長',
+  'studio.difficult': '難輸入部件', 'studio.incomplete': '區塊尚未填滿，暫時無法查詢。',
+  'studio.editInPad': '在畫布上以「選取」工具調整筆畫即可。',
+  'studio.traceNote': 'Chrome／Edge 可經本機字體權限取得精確輪廓；其他瀏覽器以高解析描摹近似。',
+  'studio.editHint': '點選或框選筆畫；拖曳移動，角點縮放，頂點旋轉；右側部件按鈕可整字選取。',
   'char.title': '字形詳情', 'char.fontSupport': '五種本機字體獨立檢測', 'char.fontSupportHint': '每種字體單獨檢查收錄情況；缺字不會以其他字體替代。',
   'char.useInOutput': '以此字體輸出', 'char.buildFromIds': '在組字器中開啟', 'char.addCompare': '加入比較',
   'char.source': '字形來源', 'char.radicalStrokes': '部首與筆畫', 'char.notFound': '字庫中找不到此字',
@@ -75,6 +100,7 @@ const zh = {
   'char.coveragePending': '檢測中…', 'char.missingGlyph': '此字體未收錄此字', 'char.fontAbsent': '此裝置未安裝此字體',
   'coverage.exact': '精確', 'coverage.reference': '標準字體表', 'coverage.estimated': '估算',
   'char.copyChar': '複製字符', 'char.copyCp': '複製編碼', 'char.variantOf': '相關字形', 'char.noIds': '無 IDS 資料',
+  'char.pinyin': '拼音', 'char.zhuyin': '注音', 'char.korean': '韓語', 'char.vietnamese': '越南語', 'char.noReading': '暫無讀音資料',
   'char.fontNote': '字體缺字狀態逐一檢測，互不影響。', 'char.openFont': '字體檢測',
   'char.publicCandidates': '公共字形候選', 'char.publicCandidatesHint': '其他使用者提交並經審核的同一字形候選，可預覽、使用或加入比較。',
   'builder.title': '動態組字', 'builder.lede': '以 IDS 操作符逐層構建字形。選擇插槽，再選操作符或部件。',
@@ -142,6 +168,7 @@ const zh = {
   'export.copyFailed': '複製失敗，請改用下載。', 'export.downloaded': '已下載。',
   'export.textSvgPortability': '此 SVG 依賴本機字體，非輪廓化輸出。',
   'export.coverageReference': '字形收錄依標準 Windows 字體 cmap 參照表判定；Chrome 可啟用精確檢測。',
+  'export.sizeCheck': '尺寸核對（與正文同屏）', 'export.sizeCheckHint': '左為所選字號的字身框，右為五號正文；兩者同按 96 DPI 顯示。Word 若忽略 DPI 標記，亦以 96 DPI 解讀像素。',
   'export.coverageEstimated': '字形收錄為估算值；如需確定，請在字形詳情啟用精確本機字體檢測。',
   'font.simhei': '黑體', 'font.simsun': '宋體', 'font.kaiti': '楷體', 'font.fangsong': '仿宋', 'font.pmingliu': '細明體',
   'font.simheiEn': 'SimHei', 'font.simsunEn': 'SimSun', 'font.kaitiEn': 'KaiTi', 'font.fangsongEn': 'FangSong', 'font.pmingliuEn': 'PMingLiU',
@@ -162,7 +189,7 @@ const zh = {
   'error.svg': 'SVG 匯出失敗。', 'error.ids': 'IDS 結構不合法。', 'error.notGlyph': '這不是可用的漢字。',
   'help.title': '使用說明', 'help.lede': '檢索、組字、造字與輸出的完整指引，以及技術限制說明。',
   'about.title': '資料、授權與技術', 'about.lede': '本站的資料來源、版本、授權與技術方案。',
-  'footer.note': 'Unicode 字庫檢索、IDS 組字與字形成果輸出。所有字形均在您的瀏覽器本機處理。',
+  'footer.note': 'Unicode 字庫檢索、造字工作台與字形輸出。所有字形均在您的瀏覽器本機處理。',
   'footer.data': 'Unicode 18.0 · Unihan · CHISE IDS'
 };
 
@@ -186,6 +213,7 @@ const en = {
   'about.tesseract': 'Image OCR (Apache-2.0) and tessdata_fast models, loaded on demand from public CDNs; not bundled.',
   'about.fonts': 'SimHei, SimSun, KaiTi, FangSong and PMingLiU are used from the visitor’s device; no font files are distributed.',
   'about.fontCoverage': 'Code-point ranges extracted from the cmap tables of standard Windows font versions; no outlines or font binaries.',
+  'about.readings': 'Readings',
   'about.license': 'licence',
   'about.idsCount': 'With IDS', 'about.variantsCount': 'With variants', 'about.built': 'Built',
   'card.build': 'Compose and decompose glyphs with IDS operators, nested structures and difficult components.',
@@ -221,6 +249,27 @@ const en = {
   'search.loadMore': 'Load more', 'search.placeholder': 'Enter a query…', 'search.anyRadical': 'Any radical',
   'search.anyStrokes': 'Any count', 'search.anyBlock': 'All blocks', 'search.componentHint': 'Combine components, e.g. 「氵木」.',
   'search.buildForQuery': 'No result? Construct it',
+  'similar.eyebrow': 'Suggestions', 'similar.title': 'Structurally similar characters', 'similar.lede': 'Candidates ranked by components, structure and stroke count — at least fifty — ready for lookup or composition.',
+  'similar.analyzing': 'Comparing glyph structures…', 'similar.empty': 'No similar forms available.', 'similar.count': '{n} candidates',
+  'nav.studio': 'Character Studio',
+  'studio.eyebrow': 'Composition studio', 'studio.title': 'Character construction studio',
+  'studio.lede': 'One rice grid, four ways to build: compose directly, stroke by stroke, handwriting, or edit the result. A compact square glyph forms on the right, with fifty or more structurally similar characters.',
+  'studio.modeCompose': 'Compose / input', 'studio.modeStroke': 'Stroke by stroke', 'studio.modeHandwrite': 'Handwriting',
+  'studio.shape': 'Region shape', 'studio.shapeWhole': 'Whole (single cell)',
+  'studio.inputPlaceholder': 'Type a character or component into the selected region…', 'studio.oneChar': 'Enter one character or component at a time.',
+  'studio.regionFull': 'This region is full; choose a sub-region or clear it first.', 'studio.decompose': 'Decompose by IDS',
+  'studio.decomposeNone': 'This region has no character to decompose.', 'studio.lookup': 'Look up',
+  'studio.result': 'Result', 'studio.resultTitle': 'Square glyph', 'studio.resultEmpty': 'Type components on the left; the square glyph appears here.',
+  'studio.notEncoded': 'Not encoded · exportable', 'studio.components': 'Components',
+  'studio.similarHint': 'Similar characters appear once the glyph is composed.', 'studio.vectorizing': 'Extracting glyph outlines…',
+  'studio.vectorResult': 'Stroke-built result', 'studio.editedResult': 'Edited glyph', 'studio.editExportHint': 'Ready to export, or edit again.',
+  'studio.edit': 'Edit glyph', 'studio.done': 'Done', 'studio.addStroke': 'Add stroke', 'studio.freehand': 'Freehand',
+  'studio.strokeWeight': 'Weight', 'studio.strokeLibrary': 'Stroke library', 'studio.selectParent': 'Select parent',
+  'studio.libraryHint': 'Click a stroke to add it, then drag, rotate and adjust its weight.', 'studio.short': 'Short', 'studio.medium': 'Medium', 'studio.long': 'Long', 'studio.xlong': 'Extra long',
+  'studio.difficult': 'Difficult components', 'studio.incomplete': 'Fill every region before looking up.',
+  'studio.editInPad': 'Use the Select tool on the pad to adjust strokes.',
+  'studio.traceNote': 'Chrome/Edge can read the installed font for exact contours; other browsers use a high-resolution trace.',
+  'studio.editHint': 'Click or marquee-select strokes; drag to move, corners to scale, top handle to rotate. Component buttons select a whole part.',
   'char.title': 'Character detail', 'char.fontSupport': 'Five local fonts checked independently', 'char.fontSupportHint': 'Each font is tested separately; a missing glyph is never replaced by another font.',
   'char.useInOutput': 'Export in this font', 'char.buildFromIds': 'Open in builder', 'char.addCompare': 'Add to comparison',
   'char.source': 'Glyph source', 'char.radicalStrokes': 'Radical & strokes', 'char.notFound': 'Character not found',
@@ -229,6 +278,7 @@ const en = {
   'char.coveragePending': 'Checking…', 'char.missingGlyph': 'This font does not contain this character', 'char.fontAbsent': 'Font not installed on this device',
   'coverage.exact': 'Exact', 'coverage.reference': 'Font table', 'coverage.estimated': 'Estimated',
   'char.copyChar': 'Copy character', 'char.copyCp': 'Copy code point', 'char.variantOf': 'Related forms', 'char.noIds': 'No IDS data',
+  'char.pinyin': 'Pinyin', 'char.zhuyin': 'Zhuyin', 'char.korean': 'Korean', 'char.vietnamese': 'Vietnamese', 'char.noReading': 'No reading data',
   'char.fontNote': 'Coverage is checked per font; one font never affects another.', 'char.openFont': 'Font check',
   'char.publicCandidates': 'Public glyph candidates', 'char.publicCandidatesHint': 'Reviewed submissions for the same character; preview, use or add them to a comparison.',
   'builder.title': 'Character Builder', 'builder.lede': 'Compose glyphs layer by layer with IDS operators. Choose a slot, then an operator or component.',
@@ -296,6 +346,7 @@ const en = {
   'export.copyFailed': 'Copy failed; use download instead.', 'export.downloaded': 'Downloaded.',
   'export.textSvgPortability': 'This SVG depends on a local font; it is not outlined.',
   'export.coverageReference': 'Coverage uses the bundled cmap reference table for standard Windows fonts; Chrome can inspect installed fonts exactly.',
+  'export.sizeCheck': 'Size check (against body text)', 'export.sizeCheckHint': 'Left: the em square at the selected size. Right: No. 5 body text. Both shown at 96 DPI; Word reads the pixels at 96 DPI even without the metadata.',
   'export.coverageEstimated': 'Coverage is estimated. Enable exact local font inspection on the character detail page to confirm.',
   'font.simhei': 'Hei', 'font.simsun': 'Song', 'font.kaiti': 'Kai', 'font.fangsong': 'Fangsong', 'font.pmingliu': 'MingLiU',
   'font.simheiEn': 'SimHei', 'font.simsunEn': 'SimSun', 'font.kaitiEn': 'KaiTi', 'font.fangsongEn': 'FangSong', 'font.pmingliuEn': 'PMingLiU',
@@ -316,7 +367,7 @@ const en = {
   'error.svg': 'SVG export failed.', 'error.ids': 'Invalid IDS structure.', 'error.notGlyph': 'This is not a usable Han character.',
   'help.title': 'Guide', 'help.lede': 'How to search, compose, construct and export; including technical limits.',
   'about.title': 'Data, Licences and Technology', 'about.lede': 'Sources, versions, licences and how this site is built.',
-  'footer.note': 'Unicode search, IDS composition and glyph export. Every glyph is processed locally in your browser.',
+  'footer.note': 'Unicode search, a composition studio and glyph export. Every glyph is processed locally in your browser.',
   'footer.data': 'Unicode 18.0 · Unihan · CHISE IDS'
 };
 
@@ -340,6 +391,7 @@ const ja = {
   'about.tesseract': '画像 OCR（Apache-2.0）と tessdata_fast モデルを公開 CDN から必要時に読み込みます。同梱しません。',
   'about.fonts': 'SimHei、SimSun、KaiTi、FangSong、PMingLiU は端末のローカル書体を使用し、書体ファイルは配布しません。',
   'about.fontCoverage': 'Windows 標準書体の cmap から抽出したコードポイント範囲です。輪郭や書体バイナリは含みません。',
+  'about.readings': '読みデータ',
   'about.license': 'ライセンス',
   'about.idsCount': 'IDS あり', 'about.variantsCount': '異体字あり', 'about.built': 'ビルド日',
   'card.build': 'IDS 演算子で字形を分解・合成。入れ子構造と入力困難な部品に対応。',
@@ -375,6 +427,27 @@ const ja = {
   'search.loadMore': 'さらに表示', 'search.placeholder': '検索内容を入力…', 'search.anyRadical': '部首を指定しない',
   'search.anyStrokes': '画数を指定しない', 'search.anyBlock': '全ブロック', 'search.componentHint': '複数部品は続けて入力（例「氵木」）。',
   'search.buildForQuery': '見つからない場合は造字',
+  'similar.eyebrow': '連想', 'similar.title': '字形の近い字', 'similar.lede': '部品・構造・画数で並べた候補です（50 字以上）。検索や組字に続けて使えます。',
+  'similar.analyzing': '字形構造を比較中…', 'similar.empty': '近い字形のデータがありません。', 'similar.count': '{n} 候補',
+  'nav.studio': '造字スタジオ',
+  'studio.eyebrow': '造字スタジオ', 'studio.title': '漢字造字スタジオ',
+  'studio.lede': '一つの米字格で、直接組字・一画ずつ・手書き・成果編集の四通り。右側に紧凑な方形字が生成され、50 字以上の類形字を表示します。',
+  'studio.modeCompose': '組字・入力', 'studio.modeStroke': '一画ずつ', 'studio.modeHandwrite': '手書き入力',
+  'studio.shape': '領域の形態', 'studio.shapeWhole': '全体（単一格）',
+  'studio.inputPlaceholder': '選択中の領域に漢字・部品を入力…', 'studio.oneChar': '一度に一字ずつ入力してください。',
+  'studio.regionFull': 'この領域は埋まっています。子領域を選ぶかクリアしてください。', 'studio.decompose': 'IDS で分解',
+  'studio.decomposeNone': 'この領域に分解できる漢字がありません。', 'studio.lookup': '検索',
+  'studio.result': '造字成果', 'studio.resultTitle': '方形字形', 'studio.resultEmpty': '左で部品を入力すると、右に方形字が生成されます。',
+  'studio.notEncoded': '未収録 · 出力可能', 'studio.components': '部品数',
+  'studio.similarHint': '字形ができると類形字を表示します。', 'studio.vectorizing': '字形輪郭を抽出中…',
+  'studio.vectorResult': '一画ずつの成果', 'studio.editedResult': '編集後の字形', 'studio.editExportHint': 'そのまま出力、または再編集できます。',
+  'studio.edit': '字形を編集', 'studio.done': '編集完了', 'studio.addStroke': '筆画を追加', 'studio.freehand': '手描き',
+  'studio.strokeWeight': '太さ', 'studio.strokeLibrary': '筆画ライブラリ', 'studio.selectParent': '親を選択',
+  'studio.libraryHint': '筆画をクリックして追加し、ドラッグ・回転・太さ調整ができます。', 'studio.short': '短', 'studio.medium': '中', 'studio.long': '長', 'studio.xlong': '超長',
+  'studio.difficult': '入力困難な部品', 'studio.incomplete': '未完成のため検索できません。',
+  'studio.editInPad': 'キャンバス上の「選択」ツールで筆画を調整できます。',
+  'studio.traceNote': 'Chrome/Edge はローカル書体から正確な輪郭を取得できます。他のブラウザは高解像度トレースで近似します。',
+  'studio.editHint': '筆画をクリックまたは範囲選択。ドラッグで移動、角で拡大縮小、上部ハンドルで回転。右の部品ボタンで部品全体を選択。',
   'char.title': '字形詳細', 'char.fontSupport': '5 種類のローカル書体を個別に検査', 'char.fontSupportHint': '書体ごとに収録を確認します。欠字を他の書体で代替することはありません。',
   'char.useInOutput': 'この書体で出力', 'char.buildFromIds': '組字画面で開く', 'char.addCompare': '比較に追加',
   'char.source': '字形の出典', 'char.radicalStrokes': '部首と画数', 'char.notFound': '漢字が見つかりません',
@@ -383,6 +456,7 @@ const ja = {
   'char.coveragePending': '検査中…', 'char.missingGlyph': 'この書体にはこの字がありません', 'char.fontAbsent': 'この端末に書体がありません',
   'coverage.exact': '正確', 'coverage.reference': '標準書体表', 'coverage.estimated': '推定',
   'char.copyChar': '文字をコピー', 'char.copyCp': 'コードをコピー', 'char.variantOf': '関連字形', 'char.noIds': 'IDS データなし',
+  'char.pinyin': 'ピンイン', 'char.zhuyin': '注音', 'char.korean': '韓国語', 'char.vietnamese': 'ベトナム語', 'char.noReading': '読み情報なし',
   'char.fontNote': '書体ごとに個別検査し、他の書体に影響しません。', 'char.openFont': '書体検査',
   'char.publicCandidates': '公開字形候補', 'char.publicCandidatesHint': '同じ字形に対する審査済みの投稿です。プレビュー、使用、比較ができます。',
   'builder.title': '動的組字', 'builder.lede': 'IDS 演算子で字形を階層的に構築します。スロットを選び、演算子か部品を選択します。',
@@ -450,6 +524,7 @@ const ja = {
   'export.copyFailed': 'コピーに失敗しました。ダウンロードをご利用ください。', 'export.downloaded': 'ダウンロードしました。',
   'export.textSvgPortability': 'この SVG はローカル書体に依存し、輪郭化されていません。',
   'export.coverageReference': '収録は Windows 標準書体の cmap 参照表で判定します。Chrome では正確に検査できます。',
+  'export.sizeCheck': 'サイズ確認（本文と同画面）', 'export.sizeCheckHint': '左は選択サイズの字面、右は五号の本文。いずれも 96 DPI 表示です。',
   'export.coverageEstimated': '収録は推定値です。字形詳細で正確なローカル書体検査を有効にしてください。',
   'font.simhei': 'ゴシック', 'font.simsun': '宋体', 'font.kaiti': '楷書', 'font.fangsong': '仿宋', 'font.pmingliu': '細明体',
   'font.simheiEn': 'SimHei', 'font.simsunEn': 'SimSun', 'font.kaitiEn': 'KaiTi', 'font.fangsongEn': 'FangSong', 'font.pmingliuEn': 'PMingLiU',
@@ -470,14 +545,16 @@ const ja = {
   'error.svg': 'SVG 出力に失敗しました。', 'error.ids': 'IDS 構造が不正です。', 'error.notGlyph': '有効な漢字ではありません。',
   'help.title': '使い方', 'help.lede': '検索・組字・造字・出力の手引きと技術的制約。',
   'about.title': 'データ・ライセンス・技術', 'about.lede': '出典、版、ライセンスと技術構成。',
-  'footer.note': 'Unicode 検索、IDS 組字、字形出力。すべての字形はブラウザ内で処理されます。',
+  'footer.note': 'Unicode 検索、造字スタジオ、字形出力。すべての字形はブラウザ内で処理されます。',
   'footer.data': 'Unicode 18.0 · Unihan · CHISE IDS'
 };
 
-const DICTS = { 'zh-Hant': zh, en, ja };
+const DICTS = { 'zh-Hant': zh, en, ja, ko, vi };
 
 export function t(key, vars = {}) {
-  let text = DICTS[locale]?.[key] ?? DICTS['zh-Hant'][key] ?? key;
+  let text = DICTS[locale]?.[key];
+  if (text == null) text = (locale === 'ko' || locale === 'vi') ? (DICTS.en[key] ?? DICTS['zh-Hant'][key]) : DICTS['zh-Hant'][key];
+  if (text == null) text = key;
   for (const [k, v] of Object.entries(vars)) text = text.replaceAll(`{${k}}`, v);
   return text;
 }

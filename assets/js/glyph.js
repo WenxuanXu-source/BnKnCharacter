@@ -19,9 +19,67 @@ export function nearestTraditional(pt) {
 export function physicalMm(px, res = 1) { return (px / res / 96) * 25.4; }
 
 /* ---------------------------------------------------------------- layout */
-const GAP = 0.018;
+// Composition regions abut: the composed glyph is one compact square.
+const GAP = 0;
 
-function layoutNode(node, box, runs) {
+const inkCache = new Map();
+export function inkSize(ch, fontId = 'simsun', bold = false) {
+  const key = `${fontId}|${bold ? 1 : 0}|${ch}`;
+  const hit = inkCache.get(key);
+  if (hit) return hit;
+  let w = 0.9, h = 0.9;
+  try {
+    const ctx = ctx2d();
+    ctx.font = canvasFont(fontId, 1000, bold);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    const m = ctx.measureText(ch);
+    const l = m.actualBoundingBoxLeft ?? 0;
+    const r = m.actualBoundingBoxRight ?? m.width;
+    const a = m.actualBoundingBoxAscent ?? 800;
+    const d = m.actualBoundingBoxDescent ?? 100;
+    if (l + r > 10) w = (l + r) / 1000;
+    if (a + d > 10) h = (a + d) / 1000;
+  } catch {}
+  const res = { w: Math.min(1.4, Math.max(0.08, w)), h: Math.min(1.4, Math.max(0.08, h)) };
+  inkCache.set(key, res);
+  return res;
+}
+
+/**
+ * Natural proportions of a subtree, used to split a parent region so that
+ * components abut without extreme stretching (a water radical stays narrow).
+ */
+export function intrinsicSize(node, fontId = 'simsun', bold = false) {
+  if (!node) return { w: 0.9, h: 0.9 };
+  if (node.type === 'leaf') return inkSize(node.ch || '', fontId, bold);
+  const info = IDC_BY_OP.get(node.op);
+  if (!info) return { w: 0.9, h: 0.9 };
+  const kids = node.children.map((c) => intrinsicSize(c, fontId, bold));
+  if (info.layout === 'lr' || info.layout === 'lr3') {
+    return { w: kids.reduce((n, k) => n + k.w, 0), h: Math.max(...kids.map((k) => k.h)) };
+  }
+  if (info.layout === 'tb' || info.layout === 'tb3') {
+    return { w: Math.max(...kids.map((k) => k.w)), h: kids.reduce((n, k) => n + k.h, 0) };
+  }
+  if (info.layout === 'overlay') {
+    return { w: Math.max(...kids.map((k) => k.w)), h: Math.max(...kids.map((k) => k.h)) };
+  }
+  return kids[0] || { w: 0.9, h: 0.9 };
+}
+
+function sharesFor(children, axis, fontId, bold) {
+  const sizes = children.map((c) => intrinsicSize(c, fontId, bold));
+  const raw = sizes.map((s) => Math.max(0.05, axis === 'w' ? s.w : s.h));
+  const n = raw.length;
+  const maxShare = n === 2 ? 0.82 : n === 3 ? 0.6 : 0.4;
+  let weights = raw.map((v) => Math.min(maxShare, Math.max(n === 2 ? 0.18 : 0.12, v)));
+  const total = weights.reduce((a, b) => a + b, 0) || 1;
+  weights = weights.map((v) => v / total);
+  return weights;
+}
+
+function layoutNode(node, box, runs, fontId, bold) {
   if (!node) return;
   if (node.type === 'leaf') {
     runs.push({ ch: node.ch, box: { ...box }, transform: 'none' });
@@ -31,13 +89,21 @@ function layoutNode(node, box, runs) {
   if (!info) throw new Error('Unknown IDS operator: ' + node.op);
   const { x, y, w, h } = box;
   if (info.layout === 'lr' || info.layout === 'lr3') {
-    const n = info.arity;
-    const cw = (w - GAP * (n - 1)) / n;
-    node.children.forEach((child, i) => layoutNode(child, { x: x + i * (cw + GAP), y, w: cw, h }, runs));
+    const shares = sharesFor(node.children, 'w', fontId, bold);
+    let cursor = x;
+    node.children.forEach((child, i) => {
+      const cw = w * shares[i];
+      layoutNode(child, { x: cursor, y, w: cw, h }, runs, fontId, bold);
+      cursor += cw;
+    });
   } else if (info.layout === 'tb' || info.layout === 'tb3') {
-    const n = info.arity;
-    const ch = (h - GAP * (n - 1)) / n;
-    node.children.forEach((child, i) => layoutNode(child, { x, y: y + i * (ch + GAP), w, h: ch }, runs));
+    const shares = sharesFor(node.children, 'h', fontId, bold);
+    let cursor = y;
+    node.children.forEach((child, i) => {
+      const chh = h * shares[i];
+      layoutNode(child, { x, y: cursor, w, h: chh }, runs, fontId, bold);
+      cursor += chh;
+    });
   } else if (info.layout === 'surround') {
     const size = 0.54;
     const spots = {
@@ -46,15 +112,15 @@ function layoutNode(node, box, runs) {
       'top-right': [0.46, 0.02], 'top-left': [0.02, 0.02]
     };
     const [ix, iy] = spots[info.pos] || spots.center;
-    layoutNode(node.children[0], { x, y, w, h }, runs);
-    layoutNode(node.children[1], { x: x + ix * w, y: y + iy * h, w: w * size, h: h * size }, runs);
+    layoutNode(node.children[0], { x, y, w, h }, runs, fontId, bold);
+    layoutNode(node.children[1], { x: x + ix * w, y: y + iy * h, w: w * size, h: h * size }, runs, fontId, bold);
   } else if (info.layout === 'overlay') {
-    layoutNode(node.children[0], { x, y, w, h }, runs);
+    layoutNode(node.children[0], { x, y, w, h }, runs, fontId, bold);
     const inset = 0.05;
-    layoutNode(node.children[1], { x: x + inset * w, y: y + inset * h, w: w * (1 - 2 * inset), h: h * (1 - 2 * inset) }, runs);
+    layoutNode(node.children[1], { x: x + inset * w, y: y + inset * h, w: w * (1 - 2 * inset), h: h * (1 - 2 * inset) }, runs, fontId, bold);
   } else if (info.layout === 'mirror' || info.layout === 'rotate') {
     const before = runs.length;
-    layoutNode(node.children[0], { x, y, w, h }, runs);
+    layoutNode(node.children[0], { x, y, w, h }, runs, fontId, bold);
     for (let i = before; i < runs.length; i++) runs[i].transform = info.layout;
   }
 }
@@ -73,7 +139,7 @@ export function buildIdsModel(ids, { fontId = 'simsun', bold = false } = {}) {
   if (!node) throw new Error('Invalid IDS');
   if (!nodeComplete(node)) throw new Error('Incomplete IDS');
   const runs = [];
-  layoutNode(node, { x: 0, y: 0, w: 1, h: 1 }, runs);
+  layoutNode(node, { x: 0, y: 0, w: 1, h: 1 }, runs, fontId, bold);
   return { kind: 'ids', source: { kind: 'ids', ids: serializeIds(node) }, fontId, bold, root: node, runs, leaves: [...new Set(leafChars(node))] };
 }
 
@@ -129,7 +195,7 @@ export function measureModel(model, size) {
   }
   for (const run of model.runs) {
     const box = { x: run.box.x * size, y: run.box.y * size, w: run.box.w * size, h: run.box.h * size };
-    const fontSize = Math.min(box.w, box.h) * 0.985;
+    const fontSize = Math.min(box.w, box.h) * 1;
     ctx.font = canvasFont(model.fontId, fontSize, model.bold);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -177,6 +243,20 @@ export function fitTransform(ink, side, opts = {}) {
 }
 
 /* ---------------------------------------------------------------- canvas */
+function emScale(opts = {}) {
+  const ratio = opts.ratio ?? 1;
+  const marginX = (opts.marginX ?? opts.margin ?? 0) / 100;
+  const marginY = (opts.marginY ?? opts.margin ?? 0) / 100;
+  const scaleX = opts.scaleX ?? 1;
+  const scaleY = opts.scaleY ?? 1;
+  return {
+    sx: ratio * Math.max(0.05, 1 - 2 * marginX) * scaleX,
+    sy: ratio * Math.max(0.05, 1 - 2 * marginY) * scaleY,
+    ox: (opts.offsetX ?? 0),
+    oy: (opts.offsetY ?? 0)
+  };
+}
+
 export function renderModelToCanvas(model, opts = {}) {
   const pt = opts.pt ?? 12;
   const res = opts.res ?? 1;
@@ -193,6 +273,59 @@ export function renderModelToCanvas(model, opts = {}) {
     ctx.fillRect(0, 0, px, px);
   }
   const measurement = measureModel(model, side);
+  const useEm = model.kind !== 'vector' && (opts.fitMode ?? 'em') === 'em';
+  if (useEm) {
+    const t = emScale(opts);
+    ctx.setTransform(res, 0, 0, res, 0, 0);
+    ctx.translate(side / 2 + t.ox * side, side / 2 + t.oy * side);
+    ctx.scale(t.sx, t.sy);
+    ctx.translate(-side / 2, -side / 2);
+    ctx.fillStyle = inkColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tight = model.kind === 'ids' && model.runs.length > 1 && (opts.tight ?? true);
+    for (let i = 0; i < model.runs.length; i++) {
+      const run = model.runs[i];
+      const box = { x: run.box.x * side, y: run.box.y * side, w: run.box.w * side, h: run.box.h * side };
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      const item = measurement.items[i];
+      if (tight && item && item.rect.w > 0 && item.rect.h > 0) {
+        const sx = box.w / item.rect.w;
+        const sy = box.h / item.rect.h;
+        ctx.save();
+        ctx.translate(cx, cy);
+        if (run.transform === 'mirror') ctx.scale(-1, 1);
+        else if (run.transform === 'rotate') ctx.scale(-1, -1);
+        ctx.translate(-cx, -cy);
+        ctx.translate(box.x - item.rect.x * sx, box.y - item.rect.y * sy);
+        ctx.scale(sx, sy);
+        ctx.font = item.font;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(item.ch, item.cx, item.baseline);
+        ctx.restore();
+        continue;
+      }
+      const fontSize = Math.min(box.w, box.h);
+      if (fontSize <= 0) continue;
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (run.transform === 'mirror') ctx.scale(-1, 1);
+      else if (run.transform === 'rotate') ctx.scale(-1, -1);
+      ctx.scale(box.w / fontSize, box.h / fontSize);
+      ctx.font = canvasFont(model.fontId, fontSize, model.bold);
+      ctx.fillText(run.ch, 0, 0);
+      ctx.restore();
+    }
+    const fit = fitTransform(measurement.ink, side, { ratio: 1, scaleX: t.sx, scaleY: t.sy, offsetX: t.ox, offsetY: t.oy });
+    return {
+      canvas,
+      measurement,
+      fit,
+      metrics: { side: px, res, dpi: 96 * res, pt, emPx: side, inkW: measurement.ink.w, inkH: measurement.ink.h, physicalMm: physicalMm(px, res) }
+    };
+  }
   const fit = fitTransform(measurement.ink, side, opts);
   ctx.setTransform(res, 0, 0, res, 0, 0);
   ctx.fillStyle = inkColor;
@@ -209,14 +342,19 @@ export function renderModelToCanvas(model, opts = {}) {
       const path = new Path2D(p.d);
       ctx.save();
       if (p.matrix) ctx.transform(...p.matrix);
+      if (p.fill && p.fill !== 'none') {
+        ctx.fillStyle = p.fill === 'currentColor' ? inkColor : p.fill;
+        ctx.fill(path);
+      }
       if (p.stroke) {
         ctx.strokeStyle = p.stroke === 'currentColor' ? inkColor : p.stroke;
         ctx.lineWidth = p.strokeWidth || 40;
         ctx.lineCap = p.lineCap || 'round';
         ctx.lineJoin = p.lineJoin || 'round';
         ctx.stroke(path);
-      } else {
-        ctx.fillStyle = p.fill && p.fill !== 'currentColor' ? p.fill : inkColor;
+      }
+      if (!p.fill && !p.stroke) {
+        ctx.fillStyle = inkColor;
         ctx.fill(path);
       }
       ctx.restore();
@@ -273,15 +411,38 @@ export function modelToSvg(model, opts = {}) {
     parts.push(`<g transform="translate(${round(tx, 3)} ${round(ty, 3)}) scale(${round(scale, 6)})">`);
     for (const p of model.paths) {
       const mt = p.matrix ? ` transform="matrix(${p.matrix.map((n) => round(n, 6)).join(' ')})"` : '';
-      if (p.stroke) {
-        const stroke = p.stroke === 'currentColor' ? inkColor : p.stroke;
-        parts.push(`<path d="${escapeXml(p.d)}" fill="none" stroke="${escapeXml(stroke)}" stroke-width="${p.strokeWidth || 40}" stroke-linecap="${p.lineCap || 'round'}" stroke-linejoin="${p.lineJoin || 'round'}"${mt}/>`);
-      } else {
-        const fill = p.fill && p.fill !== 'currentColor' ? p.fill : inkColor;
-        parts.push(`<path d="${escapeXml(p.d)}" fill="${escapeXml(fill)}"${mt}/>`);
-      }
+      const fill = p.fill === 'none' ? 'none' : p.fill === 'currentColor' || !p.fill ? (p.stroke ? 'none' : inkColor) : p.fill;
+      const stroke = p.stroke ? (p.stroke === 'currentColor' ? inkColor : p.stroke) : null;
+      const strokeAttr = stroke ? ` stroke="${escapeXml(stroke)}" stroke-width="${p.strokeWidth || 40}" stroke-linecap="${p.lineCap || 'round'}" stroke-linejoin="${p.lineJoin || 'round'}"` : '';
+      parts.push(`<path d="${escapeXml(p.d)}" fill="${escapeXml(fill)}"${strokeAttr}${mt}/>`);
     }
     parts.push('</g>');
+  } else if ((opts.fitMode ?? 'em') === 'em') {
+    const t = emScale(opts);
+    parts.push(`<g transform="translate(${round(side / 2 + t.ox * side, 3)} ${round(side / 2 + t.oy * side, 3)}) scale(${round(t.sx, 6)} ${round(t.sy, 6)}) translate(${round(-side / 2, 3)} ${round(-side / 2, 3)})">`);
+    parts.push(`<g font-family="${escapeXml(f?.family || 'SimSun')}" font-weight="${model.bold ? 700 : 400}" fill="${escapeXml(inkColor)}">`);
+    const tight = model.kind === 'ids' && model.runs.length > 1 && (opts.tight ?? true);
+    for (let i = 0; i < model.runs.length; i++) {
+      const run = model.runs[i];
+      const box = { x: run.box.x * side, y: run.box.y * side, w: run.box.w * side, h: run.box.h * side };
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      let mx = 1;
+      let my = 1;
+      if (run.transform === 'mirror') mx = -1;
+      else if (run.transform === 'rotate') { mx = -1; my = -1; }
+      const item = measurement.items[i];
+      if (tight && item && item.rect.w > 0 && item.rect.h > 0) {
+        const sx = box.w / item.rect.w;
+        const sy = box.h / item.rect.h;
+        parts.push(`<g transform="translate(${round(cx, 3)} ${round(cy, 3)}) scale(${round(mx, 3)} ${round(my, 3)}) translate(${round(-cx, 3)} ${round(-cy, 3)}) translate(${round(box.x - item.rect.x * sx, 3)} ${round(box.y - item.rect.y * sy, 3)}) scale(${round(sx, 6)} ${round(sy, 6)})"><text x="${round(item.cx, 3)}" y="${round(item.baseline, 3)}" font-size="${round(item.fontSize, 3)}" text-anchor="middle">${escapeXml(item.ch)}</text></g>`);
+        continue;
+      }
+      const fontSize = Math.min(box.w, box.h);
+      if (fontSize <= 0) continue;
+      parts.push(`<g transform="translate(${round(cx, 3)} ${round(cy, 3)}) scale(${round((mx * box.w) / fontSize, 6)} ${round((my * box.h) / fontSize, 6)})"><text x="0" y="0" font-size="${round(fontSize, 3)}" text-anchor="middle" dominant-baseline="central">${escapeXml(run.ch)}</text></g>`);
+    }
+    parts.push('</g></g>');
   } else {
     parts.push(`<g transform="translate(${round(fit.targetCx, 3)} ${round(fit.targetCy, 3)}) scale(${round(fit.sx, 6)} ${round(fit.sy, 6)}) translate(${round(-fit.inkCx, 3)} ${round(-fit.inkCy, 3)})">`);
     parts.push(`<g font-family="${escapeXml(f?.family || 'SimSun')}" font-weight="${model.bold ? 700 : 400}" text-anchor="middle" fill="${escapeXml(inkColor)}">`);

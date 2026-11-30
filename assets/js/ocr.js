@@ -1,6 +1,6 @@
 import { $, el, esc, toast, svgIcon, readImageFile, cpHex } from './util.js';
 import { t } from './i18n.js';
-import { loadMeta, loadSearch, lookupChar } from './data.js';
+import { loadMeta, loadSearch, lookupChar, similarChars } from './data.js';
 
 let tesseractPromise = null;
 let worker = null;
@@ -266,7 +266,7 @@ export async function mount(main) {
       }
       if (!han.length) {
         result.innerHTML = `<div class="empty-state"><strong>${esc(t('image.failed'))}</strong><p class="hint">${esc(t('char.notFoundHint'))}</p><button class="btn" data-builder>${esc(t('search.buildForQuery'))}</button></div>`;
-        result.querySelector('[data-builder]')?.addEventListener('click', () => { location.hash = '#/build'; });
+        result.querySelector('[data-builder]')?.addEventListener('click', () => { location.hash = '#/'; });
         logLine(`${t('image.failed')} · "${text.slice(0, 24)}"`, 'err');
       } else {
         const unique = [...new Set(han)].slice(0, 8);
@@ -288,19 +288,39 @@ export async function mount(main) {
             actions.append(detail);
           }
           const build = el('button', { class: 'btn small', type: 'button', text: t('search.buildThis') });
-          build.addEventListener('click', () => { location.hash = `#/build?seed=${encodeURIComponent(ch)}`; });
+          build.addEventListener('click', () => { location.hash = `#/?seed=${encodeURIComponent(ch)}`; });
           actions.append(build);
           card.append(head, actions);
           result.append(card);
         }
         logLine(`${t('image.result')}: ${unique.join(' ')} · ${text.slice(0, 24)}`, 'ok');
+        const seed = unique.find((ch) => lookupChar(ch)?.ids) || unique[0];
+        if (seed) {
+          const sim = el('section', { class: 'similar-panel' });
+          sim.innerHTML = `<div class="section-head" style="margin-bottom:10px"><div><h2 style="font-size:1.2rem">${esc(t('similar.title'))}</h2><p class="hint">${esc(t('similar.lede'))}</p></div><span class="badge" data-count></span></div><div class="similar-grid" data-grid><span class="hint">${esc(t('similar.analyzing'))}</span></div>`;
+          result.append(sim);
+          setTimeout(() => {
+            let items = [];
+            try { items = similarChars(seed, { limit: 60 }); } catch (err) { console.error(err); }
+            const grid = sim.querySelector('[data-grid]');
+            sim.querySelector('[data-count]').textContent = t('similar.count', { n: items.length });
+            grid.innerHTML = '';
+            for (const rec of items) {
+              const a = el('a', { class: 'similar-chip', href: `#/char/${rec.cp.toString(16).toUpperCase()}`, title: rec.char + ' ' + rec.cpText }, [
+                el('span', { class: 'g', text: rec.char }),
+                el('span', { class: 'c', text: rec.cpText.replace(/^U\+/, '') })
+              ]);
+              grid.append(a);
+            }
+          }, 30);
+        }
       }
       status.textContent = 'OCR';
     } catch (err) {
       console.error(err);
       status.textContent = 'OCR';
       result.innerHTML = `<div class="empty-state"><strong>${esc(t('image.failed'))}</strong><p class="hint">${esc(String(err?.message || err))}</p><button class="btn" data-builder>${esc(t('search.buildForQuery'))}</button></div>`;
-      result.querySelector('[data-builder]')?.addEventListener('click', () => { location.hash = '#/build'; });
+      result.querySelector('[data-builder]')?.addEventListener('click', () => { location.hash = '#/'; });
       logLine(String(err?.message || err), 'err');
     } finally {
       ocrBtn.disabled = false;

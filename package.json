@@ -8,7 +8,8 @@
     "serve": "python -m http.server 8787",
     "test": "node tests/data.test.mjs",
     "data": "node scripts/build-data.mjs",
-    "fonts": "node scripts/build-font-coverage.mjs C:/Windows/Fonts"
+    "fonts": "node scripts/build-font-coverage.mjs C:/Windows/Fonts",
+    "readings": "python scripts/build-readings.py"
   },
   "license": "GPL-3.0"
 }

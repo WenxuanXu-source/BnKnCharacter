@@ -1,5 +1,10 @@
 export const HELP = {
   'zh-Hant': `
+    <h2>造字工作台（首頁）</h2>
+    <p>首頁即造字工作台。中央是一個米字格：先點選區塊，再於上方選擇該區塊的形態特徵（整體、左右、上下、三欄、包圍、重疊、翻轉、旋轉等），格子會依所選形態分割。各子區塊的寬窄／高矮會依部件的字形比例自動分配，並讓部件墨跡填滿格子，因此拼出的字中間不留空隙。直接在下方輸入框打入漢字或部件，或從「難輸入部件」中選取，右側即時生成緊湊的方塊字（預設宋體、不加粗），其下並列出至少五十個形近字。</p>
+    <p>四種造字方式共用同一個大格子：<strong>組字／輸入</strong>（直接打出目標字、IDS 拆解、部件拼合）、<strong>逐筆造字</strong>（手寫一筆即轉為所選字體的印刷體筆畫，或從筆畫庫拖放）、<strong>手寫輸入</strong>（連續書寫後離線識別，候選並擴展為五十個以上形近字）與<strong>成果編輯</strong>。切換字體或加粗時，已放置的筆畫會同步重繪。</p>
+    <p>「編輯字形」會提取目前字體的輪廓：Chrome／Edge 可經本機字體權限讀取實際字體檔，取得精確輪廓；其他瀏覽器以高解析描摹近似。可框選多個筆畫或整個部件，進行伸縮、旋轉、移動、加粗、刪除；筆畫庫會依目前字體與粗細，為十九種筆畫各提供短、中、長、特長等變體（共七十六個印刷筆畫），也可手繪新增，完成後直接輸出。</p>
+
     <h2>一、漢字檢索</h2>
     <p>首頁檢索框支援自動判斷：單一漢字、Unicode 編碼（<code>U+4E00</code> 或 <code>4E00</code>）、IDS（如 <code>⿰亻木</code>）、部件組合（如 <code>氵木</code>）與筆畫數。進階檢索可再以部首、筆畫數及字庫範圍篩選。</p>
     <ul>
@@ -35,7 +40,7 @@ export const HELP = {
 
     <h2>五、字號、尺寸與輸出</h2>
     <p>字號只用於輸出，不出現在檢索或造字輸入階段。傳統字號依標準磅值換算：初號 42 pt、小初 36、一號 26、小一 24、二號 22、小二 18、三號 16、小三 15、四號 14、小四 12、五號 10.5、小五 9、六號 7.5。</p>
-    <p>依 96 PPI：<code>像素 = pt × 96 / 72</code>。預設輸出為正方形字面，字形實際墨跡以 Canvas <code>actualBoundingBox</code> 量測後居中，保留留白；可另調字形佔比、水平／垂直比例、位置與留白。</p>
+    <p>依 96 PPI：<code>像素 = pt × 96 / 72</code>。輸出的正方形即<strong>字身框</strong>（em）；字形以字身框定位，不再按墨跡縮放，因此小四（12 pt）輸出的字與 12 pt 正文同大。預設字形佔比 100%，可另調佔比、水平／垂直比例、位置與留白。輸出面板附「尺寸核對」，把成果字與五號正文同屏對照。</p>
     <ul>
       <li><strong>PNG</strong>：透明背景；寫入 pHYs 解析度中繼資料（96 PPI 參考）。提高倍率（×2、×4、×8）會增加像素，但透過相應 PPI 保持預期物理尺寸。例如小四 12 pt = 16 px @96 PPI，亦為 4.23 mm。</li>
       <li><strong>SVG</strong>：設定 <code>width</code>/<code>height</code> 為 pt，<code>viewBox</code> 與像素字面一致，插入論文排版軟體時可得到預期尺寸。</li>
@@ -43,11 +48,12 @@ export const HELP = {
     <p><strong>重要限制</strong>：由本機字體繪製的 SVG 只以字體名稱引用字形，其他裝置若無相同字體便無法重現。這是瀏覽器本機字體介面的限制；本站會明確標示。自由繪製與逐筆造字的 SVG 是輪廓路徑，不受此限。</p>
 
     <h2>六、字體與缺字</h2>
-    <p>五種字體使用您裝置上已安裝的字體，網站不提供字體檔案。每種字體獨立檢查：已安裝且收錄、已安裝但缺字、未安裝。收錄判定使用隨站附帶的 Windows 標準字體 cmap 參照表（SimSun、SimHei、KaiTi、FangSong、PMingLiU），並可於 Chrome／Edge 啟用 Local Font Access 對您實際安裝的字體作精確 cmap 檢查。若字體為非標準版本，系統會退回像素比對並標示為「估算」。</p>
-    <p>若字體未安裝或缺字，輸出面板會阻止生成並說明原因，不會默默改用其他字體。</p>
+    <p>五種字體使用您裝置上已安裝的字體，網站不提供字體檔案。每種字體獨立檢查：已安裝且收錄、已安裝但缺字、未安裝。安裝偵測同時使用字體族探測與 <code>FontFace(local())</code>，因此即使瀏覽器封鎖 <code>local()</code>，只要系統裝有該字體，仍會被偵測並使用。</p>
+    <p>收錄判定先查 Chrome／Edge 的本機字體精確 cmap（需授權），再查隨站附帶的 Windows 標準字體 cmap 參照表；若碼位不在表中或表判定為缺字，則以實際字形墨跡比對確認。這樣，只要系統安裝了該字體且字形收錄，就能顯示並輸出，不會因參照表較舊而被誤擋。</p>
+    <p>若字體未安裝或字形確認缺失，輸出面板會阻止生成並說明原因，不會默默改用其他字體。</p>
 
     <h2>七、手寫與圖片識別</h2>
-    <p>手寫識別使用 HanziLookupJS 在瀏覽器本機執行，資料涵蓋約九千五百字。辨識結果會對照本站字庫，區分基本字庫、擴展字庫與未收錄，並可送往造字。</p>
+    <p>手寫識別使用 HanziLookupJS 在瀏覽器本機執行，資料涵蓋約九千五百字。辨識結果會對照本站字庫，區分基本字庫、擴展字庫與未收錄，並可送往造字；候選會再擴展為至少五十個形近字。逐筆造字與組字成果同樣提供五十個以上的形近字聯想。</p>
     <p>圖片識別使用 Tesseract.js，首次使用需連網載入引擎與繁體中文資料（約數 MB），圖片不上傳。可裁剪單字區域。目前針對現代印刷體與一般手寫，<strong>不支援專業古文字 OCR</strong>。</p>
 
     <h2>八、保存與公共字形</h2>
@@ -57,6 +63,11 @@ export const HELP = {
     <p>所有主要按鈕皆可用鍵盤操作。<kbd>Esc</kbd> 關閉對話框。淺色、深色與跟隨系統三種主題會記錄於本機。</p>
   `,
   en: `
+    <h2>The studio (home page)</h2>
+    <p>The home page is the composition studio. One rice grid sits in the centre: click a region, choose its shape in the toolbar above (whole, left-right, top-bottom, three columns, surrounds, overlay, mirror, rotation, and so on), and the grid splits accordingly. Sub-regions are proportioned by each component's natural ink size and the components fill their cells, so the composed glyph has no central gap. Type a character or component into the input below, or pick one from the difficult-component palette; a compact square glyph appears on the right (Song, regular, by default) with at least fifty structurally similar characters beneath it.</p>
+    <p>Four construction methods share the same big grid: <strong>compose/input</strong> (type the target directly, decompose by IDS, assemble components), <strong>stroke by stroke</strong> (each ink stroke becomes a printed stroke in the selected font, or drag strokes from the library), <strong>handwriting</strong> (write the character, recognise offline, then expand the candidates to fifty or more similar forms) and <strong>result editing</strong>. Changing font or weight redraws the strokes already placed.</p>
+    <p><strong>Edit glyph</strong> extracts outlines from the current font: Chrome/Edge can read the installed font files with the Local Font Access permission and obtain exact contours; other browsers fall back to high-resolution tracing. Marquee-select several strokes or a whole component, then scale, rotate, move, thicken or delete. The stroke library offers four length variants for each of the nineteen printed stroke types (76 variants) in the current font and weight, and freehand strokes can be added; the result exports directly.</p>
+
     <h2>1. Character Search</h2>
     <p>The home search box auto-detects a single character, a code point (<code>U+4E00</code> or <code>4E00</code>), an IDS (<code>⿰亻木</code>), a component string (<code>氵木</code>) or a stroke count. Advanced search adds radical, stroke count and block filters.</p>
     <ul>
@@ -92,7 +103,7 @@ export const HELP = {
 
     <h2>5. Type Size, Dimensions and Export</h2>
     <p>Type size belongs to the output stage only. Traditional Chinese sizes follow the standard point values: 初號 42 pt, 小初 36, 一號 26, 小一 24, 二號 22, 小二 18, 三號 16, 小三 15, 四號 14, 小四 12, 五號 10.5, 小五 9, 六號 7.5.</p>
-    <p>At 96 PPI: <code>pixels = pt × 96 / 72</code>. Output is a square em face; the actual ink is measured with Canvas <code>actualBoundingBox</code>, centred and padded. Glyph ratio, horizontal/vertical scale, offset and margin are adjustable.</p>
+    <p>At 96 PPI: <code>pixels = pt × 96 / 72</code>. The square output is the <strong>em box</strong>; glyphs are positioned by the em box rather than fitted to their ink, so a 12 pt (Small Four) image is the same size as 12 pt body text. The glyph ratio defaults to 100%; ratio, horizontal/vertical scale, offset and margin remain adjustable. The panel includes a size check that shows the result beside No. 5 body text.</p>
     <ul>
       <li><strong>PNG</strong>: transparent; a pHYs chunk records 96 PPI as reference. Higher multiples (×2, ×4, ×8) increase pixels while the corresponding PPI preserves the intended physical size. For example, 小四 12 pt = 16 px at 96 PPI = 4.23 mm.</li>
       <li><strong>SVG</strong>: <code>width</code>/<code>height</code> are in pt and <code>viewBox</code> matches the pixel em face, so word processors insert it at the intended size.</li>
@@ -100,11 +111,12 @@ export const HELP = {
     <p><strong>Important limit</strong>: SVG drawn from a local font references the font by name; a device without that font cannot reproduce it. This is a browser local-font limitation and is stated in the interface. SVG from free drawing and stroke construction contains outline paths and is portable.</p>
 
     <h2>6. Fonts and Missing Glyphs</h2>
-    <p>The five fonts use fonts already installed on your device; no font files are distributed. Each font is checked separately: installed with coverage, installed without coverage, or not installed. Coverage is determined from a bundled cmap reference table for the standard Windows fonts (SimSun, SimHei, KaiTi, FangSong, PMingLiU); Chrome/Edge can additionally enable Local Font Access to inspect the actually installed font exactly. For non-standard font versions the system falls back to pixel comparison and marks the result “estimated”.</p>
-    <p>If a font is absent or lacks the glyph, export is blocked with an explanation. No silent substitution occurs.</p>
+    <p>The five fonts use fonts already installed on your device; no font files are distributed. Each font is checked separately: installed with coverage, installed without coverage, or not installed. Installation is detected with both a rendered family probe and <code>FontFace(local())</code>, so a font remains usable when the operating system provides it even if <code>local()</code> is blocked.</p>
+    <p>Coverage first uses exact cmap access in Chrome/Edge (with permission), then the bundled cmap reference table for the standard Windows fonts, and finally an ink probe of the installed family for code points outside the table or marked absent. This keeps an installed font usable for characters newer than the reference table.</p>
+    <p>If a font is absent or its glyph is confirmed missing, export is blocked with an explanation. No silent substitution occurs.</p>
 
     <h2>7. Handwriting and Image Recognition</h2>
-    <p>Handwriting uses HanziLookupJS locally in the browser with data for about 9,500 characters. Results are matched against this site’s database and sorted into base block, extension block or unencoded, with a route to the builder.</p>
+    <p>Handwriting uses HanziLookupJS locally in the browser with data for about 9,500 characters. Results are matched against this site’s database, sorted into base block, extension block or unencoded, and sent to the studio; the candidates are expanded to at least fifty structurally similar characters. Stroke construction and composition offer the same fifty-plus suggestions.</p>
     <p>Image recognition uses Tesseract.js; the first use downloads the engine and Traditional Chinese data (several MB). Images are never uploaded. Crop a single character. It targets modern print and ordinary handwriting and <strong>does not provide specialist palaeographic OCR</strong>.</p>
 
     <h2>8. Saving and Public Glyphs</h2>
@@ -114,6 +126,11 @@ export const HELP = {
     <p>All main actions are keyboard accessible. <kbd>Esc</kbd> closes dialogs. Light, dark and system themes are remembered locally.</p>
   `,
   ja: `
+    <h2>造字スタジオ（ホーム）</h2>
+    <p>ホームは造字スタジオです。中央の米字格で領域を選び、上のツールバーでその領域の形態（全体・左右・上下・三列・囲み・重ね・反転・回転など）を選ぶと、格子が分割されます。子領域の幅・高さは部品の字形比率に応じて配分され、部品が升目を埋めるため、中央に隙間のない紧凑な方形字になります。下の入力欄に漢字や部品を打つか、「入力困難な部品」から選ぶと、右側に方形字（既定は宋体・太字なし）が生成され、その下に 50 字以上の類形字が並びます。</p>
+    <p>四つの造字方法は同じ大格子を使います：<strong>組字・入力</strong>（目標字の直接入力、IDS 分解、部品の組み合わせ）、<strong>一画ずつ</strong>（書いた一画を選択書体の印刷体筆画に変換、または筆画ライブラリから配置）、<strong>手書き入力</strong>（連続して書いてオフライン認識し、候補を 50 字以上の類形字に展開）、<strong>成果編集</strong>。書体や太さを変えると配置済みの筆画も再描画されます。</p>
+    <p>「字形を編集」は現在の書体から輪郭を抽出します。Chrome/Edge はローカル書体権限で実フォントファイルを読み正確な輪郭を得られ、他のブラウザは高解像度トレースで近似します。複数の筆画や部品全体を範囲選択し、拡大縮小・回転・移動・太さ・削除ができます。筆画ライブラリは現在の書体と太さで 19 種の筆画それぞれに短・中・長・超長の 4 変種（計 76）を提供し、手描きの追加も可能です。そのまま出力できます。</p>
+
     <h2>1. 漢字検索</h2>
     <p>ホームの検索欄は、単一漢字、コードポイント（<code>U+4E00</code> または <code>4E00</code>）、IDS（<code>⿰亻木</code>）、部品列（<code>氵木</code>）、画数を自動判定します。詳細検索では部首・画数・ブロックで絞り込めます。</p>
     <ul>
@@ -149,7 +166,7 @@ export const HELP = {
 
     <h2>5. 文字サイズ・寸法・出力</h2>
     <p>文字サイズは出力段階でのみ使用します。伝統的サイズは標準ポイント値に従います：初号 42 pt、小初 36、一号 26、小一 24、二号 22、小二 18、三号 16、小三 15、四号 14、小四 12、五号 10.5、小五 9、六号 7.5。</p>
-    <p>96 PPI では <code>ピクセル = pt × 96 / 72</code>。出力は正方形の字面で、実際の墨跡を Canvas <code>actualBoundingBox</code> で測り、中央に配置して余白を確保します。字形比率・水平／垂直倍率・位置・余白を調整できます。</p>
+    <p>96 PPI では <code>ピクセル = pt × 96 / 72</code>。正方形の出力は<strong>字面（em）</strong>で、字形は墨跡ではなく字面で位置決めするため、小四（12 pt）の画像は 12 pt の本文と同じ大きさになります。字形比率は既定 100% で、比率・水平／垂直倍率・位置・余白を調整できます。出力パネルには五号本文と並べるサイズ確認があります。</p>
     <ul>
       <li><strong>PNG</strong>：透明背景。pHYs チャンクに 96 PPI の参考値を記録。×2・×4・×8 はピクセルを増やし、対応する PPI で意図した物理サイズを保ちます。例：小四 12 pt = 96 PPI で 16 px = 4.23 mm。</li>
       <li><strong>SVG</strong>：<code>width</code>/<code>height</code> を pt、<code>viewBox</code> をピクセル字面と一致させ、文書処理ソフトで意図したサイズになります。</li>
@@ -157,8 +174,9 @@ export const HELP = {
     <p><strong>重要な制約</strong>：ローカル書体による SVG は書体名を参照するため、同じ書体のない端末では再現できません。これはブラウザのローカル書体 API の制約であり、画面に明示します。自由描画と一画ずつ造字の SVG は輪郭パスなので影響を受けません。</p>
 
     <h2>6. 書体と欠字</h2>
-    <p>5 書体は端末にインストール済みのものを使用し、書体ファイルは配布しません。各書体を個別に「収録あり」「収録なし」「未インストール」で判定します。収録判定には同梱の Windows 標準書体 cmap 参照表（SimSun、SimHei、KaiTi、FangSong、PMingLiU）を用い、Chrome/Edge では Local Font Access により実際の書体を正確に検査できます。標準外の版ではピクセル比較に戻り、「推定」と表示します。</p>
-    <p>書体がない、または欠字の場合は理由を示して出力を停止し、他の書体で黙って代替することはありません。</p>
+    <p>5 書体は端末にインストール済みのものを使用し、書体ファイルは配布しません。各書体を個別に「収録あり」「収録なし」「未インストール」で判定します。インストール検出は字形の族プローブと <code>FontFace(local())</code> の両方を使うため、<code>local()</code> が制限されても OS に書体があれば検出・使用できます。</p>
+    <p>収録判定は Chrome/Edge の正確な cmap（権限が必要）、同梱の Windows 標準書体 cmap 参照表、表にない／欠字とされた場合は実書体の墨跡比較、の順で行います。参照表より新しい文字でも、実書体に収録されていれば表示・出力できます。</p>
+    <p>書体がない、または欠字が確認された場合は理由を示して出力を停止し、他の書体で黙って代替することはありません。</p>
 
     <h2>7. 手書き・画像認識</h2>
     <p>手書き認識は HanziLookupJS をブラウザ内で実行し、約 9,500 字を対象とします。結果は本データベースと照合し、基本ブロック・拡張ブロック・未収録に分類して造字へ送れます。</p>

@@ -32,6 +32,9 @@
   --shadow: 0 28px 80px rgba(0, 0, 0, 0.35);
   --font-body: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
   --font-cjk: "Songti TC", "Songti SC", "Source Han Serif TC", "Source Han Serif SC", "Noto Serif CJK TC", "Noto Serif CJK SC", STSong, SimSun, serif;
+  --font-cjk-kai: "Kaiti SC", "STKaiti", "KaiTi", "Kaiti TC", serif;
+  --font-cjk-kr: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Source Han Sans KR", sans-serif;
+  --font-cjk-vi: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Noto Serif", "Times New Roman", serif;
   --font-ui: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   --radius: 2px;
@@ -70,6 +73,7 @@ html[data-theme="light"] {
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; background: var(--bg); }
 html[data-theme="light"] { color-scheme: light; }
 body {
@@ -85,6 +89,8 @@ body {
   overflow-x: hidden;
 }
 html[lang^="zh"] body { font-family: var(--font-ui); }
+html[lang="ko"] body { font-family: var(--font-cjk-kr); }
+html[lang="vi"] body { font-family: var(--font-ui); }
 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 a:hover { color: var(--accent); }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -119,9 +125,8 @@ main { flex: 1; }
 .brand-plaque { display: inline-flex; align-items: center; gap: 12px; min-width: 0; text-decoration: none; }
 .brand-plaque img { width: 42px; height: 42px; object-fit: cover; filter: saturate(0.75); }
 .brand-copy { display: flex; flex-direction: column; min-width: 0; }
-.brand-name { font-family: var(--font-body); font-size: 1.03rem; line-height: 1.3; color: var(--text-strong); white-space: nowrap; }
-html[lang^="zh"] .brand-name { font-family: var(--font-cjk); }
-.brand-domain { margin-top: 1px; font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.08em; color: var(--muted); }
+.brand-name { font-family: var(--font-body); font-size: 1.18rem; line-height: 1.2; letter-spacing: 0.01em; color: var(--text-strong); white-space: nowrap; }
+.brand-domain { margin-top: 2px; font-family: var(--font-body); font-size: 0.62rem; letter-spacing: 0.12em; color: var(--faint); }
 .header-tools { display: flex; align-items: center; gap: 6px; }
 .icon-button { width: 36px; height: 36px; display: inline-grid; place-items: center; border: 1px solid transparent; background: transparent; border-radius: var(--radius); }
 .icon-button:hover { border-color: var(--line); background: var(--accent-soft); color: var(--accent); }
@@ -142,7 +147,10 @@ html[lang^="zh"] .brand-name { font-family: var(--font-cjk); }
 .nav-row { max-width: 1440px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--line); }
 .primary-nav { display: flex; align-items: stretch; gap: 24px; overflow-x: auto; scrollbar-width: none; }
 .primary-nav::-webkit-scrollbar { display: none; }
-.primary-nav a { position: relative; padding: 11px 0 10px; text-decoration: none; font-size: 0.69rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.primary-nav a { position: relative; padding: 11px 0 10px; text-decoration: none; font-family: var(--font-body); font-size: 0.74rem; font-weight: 400; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+html[lang^="zh"] .primary-nav a { font-family: var(--font-cjk); letter-spacing: 0.16em; }
+html[lang="ko"] .primary-nav a { font-family: var(--font-cjk-kr); letter-spacing: 0.06em; }
+html[lang="vi"] .primary-nav a { font-family: var(--font-cjk-vi); letter-spacing: 0.06em; }
 .primary-nav a.is-active { color: var(--text-strong); }
 .primary-nav a.is-active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); }
 .nav-motto { font-family: var(--font-cjk); font-size: 0.72rem; color: var(--faint); letter-spacing: 0.18em; white-space: nowrap; }
@@ -241,7 +249,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 .plaque { position: relative; display: inline-block; padding: 26px 34px 24px; border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--surface) 55%, transparent); }
 .plaque::before { content: ""; position: absolute; inset: 7px; border: 1px solid var(--line); pointer-events: none; }
 .plaque-name { margin: 0; font-family: var(--font-body); font-size: clamp(2.2rem, 4.6vw, 4.4rem); line-height: 1.08; letter-spacing: -0.025em; color: var(--text-strong); position: relative; }
-.plaque-domain { margin: 9px 0 0; font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.15em; color: var(--gold); position: relative; }
+.plaque-domain { margin: 9px 0 0; font-family: var(--font-body); font-size: 0.78rem; letter-spacing: 0.12em; color: var(--gold); position: relative; }
 .home-hero h1 { margin-top: 30px; font-size: clamp(1.4rem, 2.4vw, 2.1rem); font-weight: 400; }
 .home-hero .lede { margin-top: 14px; }
 .hero-search { margin-top: 28px; display: grid; gap: 10px; }
@@ -311,6 +319,12 @@ html[lang^="zh"] .tool-card h3 { font-family: var(--font-cjk); }
 .result-badges { display: flex; gap: 5px; flex-wrap: wrap; }
 .result-row .go { color: var(--faint); font-size: 1rem; }
 .load-more { padding: 14px; text-align: center; border-top: 1px solid var(--line); }
+.similar-panel { margin-top: 26px; }
+.similar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 3px; border: 1px solid var(--line); background: var(--surface); padding: 7px; }
+.similar-chip { display: grid; place-items: center; gap: 1px; padding: 6px 0 3px; text-decoration: none; border: 1px solid transparent; }
+.similar-chip:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.similar-chip .g { font-family: var(--font-cjk); font-size: 1.55rem; line-height: 1.15; color: var(--text-strong); }
+.similar-chip .c { font-family: var(--font-mono); font-size: 0.5rem; color: var(--faint); }
 .pagination-note { color: var(--faint); font-size: 0.72rem; }
 
 /* ---------------------------------------------------------------- char detail */
@@ -323,6 +337,11 @@ html[lang^="zh"] .tool-card h3 { font-family: var(--font-cjk); }
 .char-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .char-meta { margin-top: 16px; }
 .char-meta .meta-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.readings { margin-top: 14px; display: grid; gap: 6px; max-width: 720px; }
+.reading-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 8px 13px; border: 1px solid var(--line); background: var(--surface-soft); }
+.reading-label { font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+.reading-values { font-family: var(--font-body); font-size: 1.06rem; letter-spacing: 0.04em; color: var(--text-strong); }
+html[lang="ko"] .reading-values { font-family: var(--font-cjk-kr); }
 .ids-block { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); background: var(--surface-soft); display: flex; gap: 12px; align-items: center; justify-content: space-between; }
 .ids-block .ids { font-family: var(--font-mono); font-size: 1.05rem; word-break: break-all; }
 .font-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }

@@ -42,7 +42,7 @@ export async function mount(main) {
       local = await listGlyphs();
       panel.innerHTML = '';
       if (!local.length) {
-        panel.innerHTML = `<div class="empty-state"><strong>${esc(t('library.empty'))}</strong><p>${esc(t('library.submitHint'))}</p><a class="btn primary" href="#/build">${esc(t('builder.title'))}</a></div>`;
+        panel.innerHTML = `<div class="empty-state"><strong>${esc(t('library.empty'))}</strong><p>${esc(t('library.submitHint'))}</p><a class="btn primary" href="#/">${esc(t('builder.title'))}</a></div>`;
         return;
       }
       const grid = el('div', { class: 'glyph-grid' });

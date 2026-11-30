@@ -3,9 +3,9 @@ import { storage } from './util.js';
 export const FONTS = [
   { id: 'simhei', family: 'SimHei', aliases: ['SimHei', '黑体', '黑體'], zh: '黑體', en: 'SimHei', ja: 'ゴシック' },
   { id: 'simsun', family: 'SimSun', aliases: ['SimSun', '宋体', '宋體', 'NSimSun'], zh: '宋體', en: 'SimSun', ja: '宋体' },
-  { id: 'kaiti', family: 'KaiTi', aliases: ['KaiTi', '楷体', '楷體'], zh: '楷體', en: 'KaiTi', ja: '楷書' },
-  { id: 'fangsong', family: 'FangSong', aliases: ['FangSong', '仿宋'], zh: '仿宋', en: 'FangSong', ja: '仿宋' },
-  { id: 'pmingliu', family: 'PMingLiU', aliases: ['PMingLiU', '新細明體', '新细明体', '细明体'], zh: '細明體', en: 'PMingLiU', ja: '細明体' }
+  { id: 'kaiti', family: 'KaiTi', aliases: ['KaiTi', '楷体', '楷體', 'KaiTi_GB2312'], zh: '楷體', en: 'KaiTi', ja: '楷書' },
+  { id: 'fangsong', family: 'FangSong', aliases: ['FangSong', '仿宋', 'FangSong_GB2312'], zh: '仿宋', en: 'FangSong', ja: '仿宋' },
+  { id: 'pmingliu', family: 'PMingLiU', aliases: ['PMingLiU', '新細明體', '新细明体', 'MingLiU', '細明體', '细明体'], zh: '細明體', en: 'PMingLiU', ja: '細明体' }
 ];
 export const FONT_BY_ID = new Map(FONTS.map((f) => [f.id, f]));
 
@@ -79,6 +79,18 @@ async function loadFace(font) {
   return null;
 }
 
+function familyAvailable(font) {
+  try {
+    const target = rasterize('木', `68px "${font.family}", serif`);
+    const ref = rasterize('木', '68px "BnKnSentinelMissingFamily", serif');
+    if (!target.ink) return false;
+    const d = signatureDiff(target, ref);
+    return d.diff > 12 || d.width > 0.5;
+  } catch {
+    return false;
+  }
+}
+
 export async function ensureLocalFonts() {
   if (localFontsPromise) return localFontsPromise;
   localFontsPromise = (async () => {
@@ -86,7 +98,9 @@ export async function ensureLocalFonts() {
     for (const f of FONTS) {
       const st = internal.get(f.id);
       const loaded = await loadFace(f);
-      st.installed = !!loaded;
+      // FontFace(local()) can fail while the family is still usable through
+      // normal CSS font fallback (and vice versa), so probe the family too.
+      st.installed = !!loaded || familyAvailable(f);
       st.loadedName = loaded || `BnKnLocal-${f.id}`;
     }
     try { await document.fonts.ready; } catch {}
@@ -279,13 +293,13 @@ async function approxCoverage(fontId, ch) {
   if (!st.installed) return false;
   if (st.inkProbe === undefined) st.inkProbe = new Map();
   if (st.inkProbe.has(ch)) return st.inkProbe.get(ch);
-  const targetFont = `68px "BnKnLocal-${fontId}", sans-serif`;
+  const targetFont = canvasFont(fontId, 68, false);
   const target = rasterize(ch, targetFont);
   if (target.ink === 0) { st.inkProbe.set(ch, false); return false; }
   // A deliberately absent family forces the same system fallback that the
   // tested font would use if it lacked the glyph. If the bitmaps are identical,
   // the tested font did not contribute a glyph.
-  const ref = rasterize(ch, '68px "BnKnSentinelMissingFamily", sans-serif');
+  const ref = rasterize(ch, '68px "BnKnSentinelMissingFamily", serif');
   const d = signatureDiff(target, ref);
   const covered = target.ink > 0 && (d.diff > 12 || d.width > 0.5);
   st.inkProbe.set(ch, covered);
@@ -305,8 +319,14 @@ export async function checkCoverage(fontId, ch) {
     if (exact != null) { covered = exact; source = 'exact'; }
     else {
       const table = tableCovers(fontId, cp);
-      if (table != null) { covered = table; source = 'reference'; }
-      else { covered = await approxCoverage(fontId, ch); source = 'estimated'; }
+      if (table === true) { covered = true; source = 'reference'; }
+      else {
+        // Not in the reference table (or the table says absent): probe the
+        // actually installed family so a font that contains the glyph still
+        // works, even for characters newer than the bundled table.
+        covered = await approxCoverage(fontId, ch);
+        source = 'estimated';
+      }
     }
     const result = { state: covered ? 'covered' : 'missing', fontId, ch, exact: source === 'exact', source };
     st.coverage.set(ch, result);

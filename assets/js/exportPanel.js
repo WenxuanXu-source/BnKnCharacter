@@ -10,7 +10,7 @@ function defaultState() {
     bold: false,
     pt: 12,
     sizeId: 'xiaosi',
-    ratio: 90,
+    ratio: 100,
     scaleX: 100,
     scaleY: 100,
     offsetX: 0,
@@ -110,6 +110,7 @@ export function createExportPanel(container, opts = {}) {
           <div class="input-group"><input class="input" type="number" min="4" max="400" step="0.5" value="${state.pt}" data-pt><span class="badge">pt</span></div>
         </div>
         <div class="hint" data-face-hint></div>
+        <div class="size-check" data-size-check></div>
       </div>
       <div class="export-section">
         <h4>${t('export.glyphRatio')}</h4>
@@ -272,7 +273,28 @@ export function createExportPanel(container, opts = {}) {
       }
     } catch {}
     stats.textContent = `${state.transparent ? t('export.alpha') : t('export.whiteBg')} · 96 PPI ref · ${state.pt} pt = ${round(state.pt / 72 * 25.4, 2)} mm ${inkText ? '· ' + inkText : ''}`;
+    updateSizeCheck(model);
   }
+
+  function updateSizeCheck(model) {
+    const box = $('[data-size-check]', body);
+    if (!box) return;
+    if (!model) { box.innerHTML = ''; return; }
+    const px = ptToPx(state.pt);
+    let svg = '';
+    try {
+      svg = modelToSvg(model, { ...renderOptions(), pt: state.pt, title: label || 'glyph' });
+    } catch {}
+    box.innerHTML = `
+      <div class="size-check-label">${t('export.sizeCheck')}</div>
+      <div class="size-check-row">
+        <div class="size-check-glyph" style="width:${round(px, 1)}px;height:${round(px, 1)}px">${svg}</div>
+        <div class="size-check-text"><span style="font-size:10.5pt">五號：漢字字身</span><br><span style="font-size:${round(state.pt, 2)}pt">${escText(state.pt)}pt：漢字字身</span></div>
+      </div>
+      <div class="hint">${t('export.sizeCheckHint')}</div>`;
+  }
+
+  function escText(v) { return String(v ?? ''); }
 
   function updatePreview() {
     if (destroyed) return;

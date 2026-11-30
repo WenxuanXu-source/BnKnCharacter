@@ -30,6 +30,8 @@ const state = {
   radicalList: null,
   componentList: null,
   variants: null,
+  readings: null,
+  readingsPromise: null,
   cpToIndex: null,
   componentIndex: null,
   blocks: null
@@ -56,6 +58,21 @@ export async function loadComponents() {
 export async function loadVariants() {
   if (!state.variants) state.variants = await fetchJson('data/variants.json');
   return state.variants;
+}
+
+export function loadReadings() {
+  if (state.readings) return Promise.resolve(state.readings);
+  if (state.readingsPromise) return state.readingsPromise;
+  state.readingsPromise = fetchJson('data/readings.json')
+    .then((data) => { state.readings = data; return data; })
+    .catch((err) => { state.readingsPromise = null; throw err; });
+  return state.readingsPromise;
+}
+
+export function readingFor(cpOrChar) {
+  if (!state.readings) return null;
+  const cp = typeof cpOrChar === 'number' ? cpOrChar : String(cpOrChar).codePointAt(0);
+  return state.readings[cp.toString(16).toUpperCase()] || null;
 }
 
 export function loadSearch() {
@@ -335,6 +352,140 @@ export function searchChars(opts) {
   }
   indices.sort((a, b) => s.cps[a] - s.cps[b]);
   return { total: indices.length, indices, mode };
+}
+
+/* ---------------------------------------------------------------- similar forms */
+const sigCache = new Map();
+function signatureOf(ids) {
+  let sig = sigCache.get(ids);
+  if (sig) return sig;
+  const node = parseIds(ids);
+  if (!node) return null;
+  const leaves = leafChars(node);
+  sig = {
+    ids,
+    node,
+    leaves: new Set(leaves),
+    top: new Set(topLeafChars(node)),
+    op: node.type === 'op' ? node.op : null,
+    count: leaves.length
+  };
+  if (sigCache.size > 90000) sigCache.clear();
+  sigCache.set(ids, sig);
+  return sig;
+}
+
+function querySignature(query) {
+  if (!query) return null;
+  if (typeof query === 'string' && IDC_RE.test(query)) {
+    const node = parseIds(query);
+    if (node) return signatureOf(serializeIds(node));
+  }
+  if (typeof query === 'string' && [...query].length === 1) {
+    const rec = lookupChar(query);
+    if (rec?.ids) return signatureOf(rec.ids);
+    return { ids: '', node: makeLeaf(query), leaves: new Set([query]), top: new Set([query]), op: null, count: 1, char: query, strokes: rec?.strokes || null, radical: rec?.radical || null };
+  }
+  if (query && query.type) {
+    const ids = serializeIds(query);
+    const sig = signatureOf(ids);
+    if (sig) return sig;
+    return { ids, node: query, leaves: new Set(leafChars(query)), top: new Set(topLeafChars(query)), op: query.type === 'op' ? query.op : null, count: countFilled(query) };
+  }
+  return null;
+}
+
+/**
+ * Rank characters by structural resemblance to a composed glyph, a single
+ * character or an IDS string. Returns at least `limit` entries whenever the
+ * database allows it.
+ */
+export function similarChars(query, { limit = 60, exclude } = {}) {
+  const s = state.search;
+  const q = querySignature(query);
+  if (!s || !q) return [];
+  const blocked = new Set();
+  if (exclude != null) blocked.add(exclude);
+  const qChar = typeof query === 'string' && [...query].length === 1 ? query : null;
+  const qRec = qChar ? lookupChar(qChar) : null;
+  if (qRec) blocked.add(qRec.index);
+  const qStrokes = qRec?.strokes || null;
+  const qRad = qRec?.radical || null;
+
+  const score = new Map();
+  const consider = (i, bonus) => {
+    if (blocked.has(i) || !s.ids[i]) return;
+    const sig = signatureOf(s.ids[i]);
+    if (!sig) return;
+    let v = bonus || 0;
+    if (q.ids && sig.ids === q.ids) v += 220;
+    else if (q.ids && sig.ids.includes(q.ids)) v += 110;
+    let shared = 0;
+    for (const c of q.leaves) if (sig.leaves.has(c)) shared++;
+    if (q.leaves.size) v += Math.min(72, shared * 18);
+    let topShared = 0;
+    for (const c of q.top) if (sig.top.has(c)) topShared++;
+    v += topShared * 16;
+    if (q.op && sig.op === q.op) v += 20;
+    if (qStrokes && s.strokes[i]) v -= Math.min(9, Math.abs(qStrokes - s.strokes[i]) * 0.7);
+    if (qRad && s.rad[i] === qRad) v += 8;
+    if (v <= 0) return;
+    const prev = score.get(i) || 0;
+    if (v > prev) score.set(i, v);
+  };
+
+  let idx = ensureComponentIndex();
+  for (const c of q.leaves) {
+    const list = idx.all.get(c);
+    if (list) for (const i of list) consider(i, 0);
+  }
+  // chars sharing the top-level component are closer than deep embeddings
+  for (const c of q.top) {
+    const list = idx.top.get(c);
+    if (list) for (const i of list) consider(i, 10);
+  }
+  // exact IDS lookup even when the component index is cold
+  if (q.ids) {
+    for (let i = 0; i < s.ids.length; i++) if (s.ids[i] === q.ids) consider(i, 0);
+  }
+
+  let ranked = [...score.entries()].sort((a, b) => {
+    if (b[1] !== a[1]) return b[1] - a[1];
+    const sa = s.strokes[a[0]] || 99;
+    const sb = s.strokes[b[0]] || 99;
+    const da = qStrokes ? Math.abs(sa - qStrokes) : 0;
+    const db = qStrokes ? Math.abs(sb - qStrokes) : 0;
+    if (da !== db) return da - db;
+    return s.cps[a[0]] - s.cps[b[0]];
+  });
+
+  if (ranked.length < limit) {
+    const have = new Set(ranked.map(([i]) => i));
+    const fill = (predicate) => {
+      for (let i = 0; i < s.cps.length && ranked.length < limit; i++) {
+        if (have.has(i) || blocked.has(i) || !s.ids[i]) continue;
+        if (!predicate(i)) continue;
+        have.add(i);
+        ranked.push([i, 0]);
+      }
+    };
+    const cp = s.cps;
+    if (qStrokes) {
+      for (const d of [1, 2, 3, 4]) fill((i) => Math.abs((s.strokes[i] || 0) - qStrokes) === d);
+    }
+    if (qRad) fill((i) => s.rad[i] === qRad);
+    fill((i) => cp[i] >= 0x4e00 && cp[i] <= 0x9fff);
+    fill(() => true);
+  }
+  return ranked.slice(0, limit).map(([i]) => recordAt(i)).filter(Boolean);
+}
+
+export function similarForChar(ch, opts = {}) {
+  return similarChars(ch, opts);
+}
+
+export function similarForIds(ids, opts = {}) {
+  return similarChars(ids, opts);
 }
 
 export function randomChar() {
