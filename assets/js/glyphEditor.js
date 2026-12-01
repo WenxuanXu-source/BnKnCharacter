@@ -537,9 +537,21 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
       if (!font) continue;
       if (font.source === 'trace') usedTrace = true;
       const emB = boundsOfPaths(font.paths);
-      const boxM = tight
+      let boxM = tight
         ? [box.w / emB.w, 0, 0, box.h / emB.h, box.x - emB.x * (box.w / emB.w), box.y - emB.y * (box.h / emB.h)]
         : [box.w, 0, 0, box.h, box.x, box.y];
+      // ⿾/⿿ mirror the composed glyph about the run box centre in the
+      // preview; the editor must apply the same transform or mirrored runs
+      // come out different from the preview.
+      const mirror = run.transform === 'mirror' || run.transform === 'rotate';
+      const flipY = run.transform === 'rotate';
+      if (mirror) {
+        boxM = [
+          -boxM[0], boxM[1], boxM[2], flipY ? -boxM[3] : boxM[3],
+          2 * box.x + box.w - boxM[4],
+          flipY ? 2 * box.y + box.h - boxM[5] : boxM[5]
+        ];
+      }
       const glyphD = font.paths.map((d) => transformD(d, boxM)).join(' ');
       const glyphInk = mapBounds(emB, boxM);
       const boldWeight = isBold && font.source === 'glyf' ? 14 : 0;
@@ -548,7 +560,12 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
       if (data?.medians?.length) {
         const frame = medianFrame(data.medians, glyphInk, data.strokes);
         if (frame) {
-          const medEd = frame.list;
+          let medEd = frame.list;
+          if (mirror) {
+            const mcx = box.x + box.w / 2;
+            const mcy = box.y + box.h / 2;
+            medEd = medEd.map((m) => m.map((p) => ({ x: 2 * mcx - p.x, y: flipY ? 2 * mcy - p.y : p.y })));
+          }
           const { cells, residue } = buildCells(glyphD, medEd, boldWeight);
           for (let k = 0; k < medEd.length; k++) {
             const cell = cells[k];
