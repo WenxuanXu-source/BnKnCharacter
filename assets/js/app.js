@@ -1,7 +1,7 @@
 import { $, $$, el, esc, toast, copyText, svgIcon, cpHex, hexCp, isSingleChar, formatNumber, storage, openModal, confirmDialog, closeModal } from './util.js';
 import { t, getLocale, initI18n, onLocaleChange, applyStaticI18n, fontLabel } from './i18n.js';
 import { initTheme, onThemeChange } from './theme.js';
-import { loadMeta, loadRadicals, loadSearch, loadReadings, searchChars, similarChars, lookupCp, lookupChar, blockFor, blockById, detectMode, isLoaded, parseIds, nodeComplete, recordAt } from './data.js';
+import { loadMeta, loadRadicals, loadSearch, loadReadings, searchChars, similarChars, lookupCp, lookupChar, blockFor, blockById, detectMode, isLoaded, parseIds, nodeComplete, recordAt, loadWordIndex, wordEntryFor } from './data.js';
 import { ensureLocalFonts, checkCoverage, FONTS, FONT_BY_ID, fontStack, fontStackCss, getFontState, enableExactFontAccess, clearCoverageCache, isExactEnabled, installedCount } from './fonts.js';
 import { openOutputPanel } from './outputModal.js';
 import { loadPublicGlyphs } from './libraryStore.js';
@@ -361,6 +361,7 @@ async function renderChar(main, cpText) {
         </div>
       </div>
       <div class="page-body stack" style="gap:24px">
+        <section class="wd" data-wd hidden></section>
         <section>
           <div class="section-head" style="margin-bottom:12px">
             <div><h2 style="font-size:1.3rem">${esc(t('char.fontSupport'))}</h2><p>${esc(t('char.fontSupportHint'))}</p></div>
@@ -396,6 +397,7 @@ async function renderChar(main, cpText) {
     </div>
   `;
   fillReadings(main, rec);
+  renderWordData(main, rec);
   async function fillReadings(root, record) {
     const box = root.querySelector('[data-readings]');
     if (!box) return;
@@ -414,6 +416,133 @@ async function renderChar(main, cpText) {
     }
     box.innerHTML = rows.map(([key, value]) => `<div class="reading-row"><span class="reading-label">${esc(t(key))}</span><span class="reading-values">${esc(value)}</span></div>`).join('');
   }
+  async function renderWordData(root, record) {
+    const wrap = root.querySelector('[data-wd]');
+    if (!wrap) return;
+    let entry = null;
+    try { entry = await wordEntryFor(record.cp, record.char); } catch {}
+    if (!root.isConnected || !wrap.isConnected) return;
+    if (!entry) { wrap.remove(); return; }
+    const sw = entry.sw || null;
+    const swv = entry.swv || null;
+    const gl = entry.gl || null;
+    const dicts = entry.dicts || {};
+    const tagHtml = (txt) => `<span class="tag">${esc(txt)}</span>`;
+    const linkChar = (ch) => `<a href="#/char/${ch.codePointAt(0).toString(16).toUpperCase()}">${esc(ch)}</a>`;
+    const fold = (summary, body) => `<details class="wd-fold"><summary>${summary}</summary><div class="wd-fold-body">${body}</div></details>`;
+    const entryLine = (tag, text, opts = {}) => {
+      const textS = String(text || '');
+      const head = (tag ? tagHtml(tag) : '') + (opts.fq ? `<span class="wd-fq">${esc(opts.fq)}</span>` : '');
+      const notes = opts.notes && opts.notes.length ? `<span class="wd-notes">${esc('（' + opts.notes.join('；') + '）')}</span>` : '';
+      if (textS.length > 280) {
+        return fold(`${head}<span class="wd-sum">${esc(textS.slice(0, 84))}…</span>`, `<p class="wd-entry">${esc(textS)}${notes}</p>`);
+      }
+      return `<p class="wd-entry">${head}${esc(textS)}${notes}</p>`;
+    };
+    const wdCard = (title, body, headExtra = '') => `<section class="card wd-card"><div class="card-head"><h3>${esc(title)}</h3>${headExtra}</div><div class="card-body wd-card-body">${body}</div></section>`;
+    const out = [];
+
+    if (sw || swv) {
+      const bodies = [];
+      if (sw) {
+        const tags = [];
+        if (sw.vol) tags.push(`${t('wd.vol')}${sw.vol}`);
+        if (sw.rad) tags.push(`${sw.rad}${t('wd.rad')}`);
+        const kvs = [];
+        if (sw.fq) kvs.push(`<span class="k">${esc(t('wd.fanqie'))}</span><span>${esc(sw.fq)}</span>`);
+        if (sw.py) kvs.push(`<span class="k">${esc(t('wd.modern'))}</span><span>${esc(sw.py)}</span>`);
+        if (sw.comp && sw.comp.length) kvs.push(`<span class="k">${esc(t('wd.components'))}</span><span>${sw.comp.map(linkChar).join(' · ')}</span>`);
+        const folds = [];
+        if (sw.xuan) folds.push(fold(esc(t('wd.xuan')), `<p>${esc(sw.xuan)}</p>`));
+        if (sw.kai) folds.push(fold(esc(t('wd.kai')), `<p>${esc(sw.kai)}</p>`));
+        if (sw.duan && sw.duan.length) {
+          const items = sw.duan.map((d) => `<div class="wd-duan-item">${d.e ? `<p class="e">${esc(d.e)}</p>` : ''}${d.n ? `<p class="n">${esc(d.n)}</p>` : ''}</div>`).join('');
+          folds.push(fold(`${esc(t('wd.duan'))} <span class="wd-count">${sw.duan.length}</span>`, `<div class="wd-duan">${items}</div>`));
+        }
+        bodies.push(`
+          <div class="wd-sw-body">
+            ${sw.sealimg ? `<figure class="wd-seal"><img src="assets/seal/${esc(sw.sealimg)}.png" alt="${esc(t('wd.sealCap'))}" loading="lazy"><figcaption>${esc(t('wd.sealCap'))}</figcaption></figure>` : ''}
+            <div class="wd-sw-copy">
+              <div class="wd-sw-line"><strong>${esc(t('wd.shuowen'))}</strong>${tags.map(tagHtml).join('')}</div>
+              <div class="wd-exp">${esc(sw.exp || '')}</div>
+              ${kvs.length ? `<div class="wd-kv">${kvs.join('')}</div>` : ''}
+              ${folds.join('')}
+            </div>
+          </div>`);
+      }
+      if (swv) {
+        const of = swv.of || '';
+        bodies.push(`
+          <div class="wd-swv">
+            ${swv.sealimg ? `<img class="wd-swv-seal" src="assets/seal/${esc(swv.sealimg)}.png" alt="" loading="lazy">` : ''}
+            <div class="wd-swv-copy">
+              <div class="wd-sw-line"><strong>${esc(t('wd.swv'))}</strong>${tagHtml(t('wd.shuowen'))}${of ? `<span class="wd-of">${esc(t('wd.swvOf'))} <a href="#/char/${of.codePointAt(0).toString(16).toUpperCase()}">${esc(of)}</a></span>` : ''}</div>
+              <p class="wd-entry">${esc(swv.exp || '')}</p>
+            </div>
+          </div>`);
+      }
+      out.push(`<section class="card wd-sw">${bodies.join('')}</section>`);
+    }
+
+    if (gl) {
+      const scripts = ['oracle', 'bronze', 'bigseal', 'silk', 'slip', 'ancient', 'seal', 'liushutong', 'clerical', 'kaishu'];
+      const eras = scripts.filter((s) => Array.isArray(gl[s]) && gl[s].length).map((s) => {
+        const tiles = gl[s].map((r) => `<a class="wd-glyph" href="assets/glyphs/${esc(r.f)}" target="_blank" rel="noopener"${r.p ? ` title="${esc(r.p)}"` : ''}><img src="assets/glyphs/${esc(r.f)}" alt="${esc(t('era.' + s))}" loading="lazy"></a>`).join('');
+        return `<div class="wd-era"><div class="wd-era-head">${esc(t('era.' + s))}<span class="wd-count">${gl[s].length}</span></div><div class="wd-era-body">${tiles}</div></div>`;
+      });
+      if (!(Array.isArray(gl.kaishu) && gl.kaishu.length)) {
+        eras.push(`<div class="wd-era"><div class="wd-era-head">${esc(t('era.kaishu'))}</div><div class="wd-era-body"><span class="wd-glyph wd-glyph-modern">${esc(record.char)}</span></div></div>`);
+      }
+      out.push(`
+        <section class="wd-evol">
+          <div class="section-head" style="margin-bottom:12px"><div><h2 style="font-size:1.3rem">${esc(t('wd.evol'))}</h2><p>${esc(t('wd.accNote'))}</p></div></div>
+          <div class="wd-evol-track">${eras.join('')}</div>
+        </section>`);
+    }
+
+    const cards = [];
+    if (dicts.yupian && dicts.yupian.length) {
+      cards.push(wdCard(t('wd.yupian'), dicts.yupian.map((r) => entryLine(r.v || '', r.t, { fq: r.fq || '' })).join('')));
+    }
+    if (dicts.guangyun && dicts.guangyun.length) {
+      const rows = dicts.guangyun.map((r) => entryLine([r.tone, r.rh].filter(Boolean).join(' · '), r.n, { fq: r.fq || '' })).join('');
+      cards.push(wdCard(t('wd.guangyun'), rows));
+    }
+    for (const [key, title] of [['guangya', 'wd.guangya'], ['erya', 'wd.erya'], ['fangyan', 'wd.fangyan'], ['shiming', 'wd.shiming']]) {
+      const d = dicts[key];
+      if (!d || !d.l || !d.l.length) continue;
+      const rows = d.l.map((r) => entryLine(r.p || '', r.t, { notes: r.n || null })).join('');
+      const more = d.more ? `<p class="hint">${esc(t('wd.more', { n: d.more }))}</p>` : '';
+      cards.push(wdCard(t(title), rows + more));
+    }
+    if (dicts.kangxi && dicts.kangxi.t) {
+      const k = dicts.kangxi;
+      cards.push(wdCard(t('wd.kangxi'), entryLine('', k.t), [k.loc, k.rad].filter(Boolean).map(tagHtml).join('')));
+    }
+    if (cards.length) {
+      out.push(`
+        <section class="wd-dicts-wrap">
+          <div class="section-head" style="margin-bottom:12px"><div><h2 style="font-size:1.3rem">${esc(t('wd.dicts'))}</h2></div></div>
+          <div class="wd-dicts">${cards.join('')}</div>
+        </section>`);
+    }
+
+    out.push(`
+      <details class="wd-src" data-wd-src>
+        <summary>${esc(t('wd.src'))}</summary>
+        <div class="wd-src-body"><p class="hint">${esc(t('wd.srcNote'))}</p><ul><li>${esc(t('common.loading'))}</li></ul></div>
+      </details>`);
+
+    wrap.innerHTML = `<div class="section-head" style="margin-bottom:12px"><div><h2 style="font-size:1.3rem">${esc(t('wd.title'))}</h2><p>${esc(t('wd.hint'))}</p></div></div>` + out.join('');
+    wrap.hidden = false;
+
+    loadWordIndex().then((idx) => {
+      const ul = wrap.querySelector('[data-wd-src] ul');
+      if (!ul || !idx || !Array.isArray(idx.sources)) return;
+      ul.innerHTML = idx.sources.map((s) => `<li><strong>${esc(s.zh)}</strong> <span class="hint">${esc(s.en)}</span><br><span class="hint">${esc(s.license)}</span> · <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(t('wd.src'))}</a></li>`).join('');
+    }).catch(() => {});
+  }
+
   main.querySelector('[data-copy-ids]')?.addEventListener('click', async () => {
     (await copyText(rec.ids)) ? toast(t('common.copied'), 'success') : toast(t('export.copyFailed'), 'error');
   });

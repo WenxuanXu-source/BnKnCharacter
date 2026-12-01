@@ -1,4 +1,5 @@
 scripts/cache/
+scripts/__pycache__/
 tests/edge-profile*/
 tests/*.png
 tests/edge-cdp/

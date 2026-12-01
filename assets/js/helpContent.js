@@ -61,6 +61,10 @@ export const HELP = {
 
     <h2>九、鍵盤與無障礙</h2>
     <p>所有主要按鈕皆可用鍵盤操作。<kbd>Esc</kbd> 關閉對話框。淺色、深色與跟隨系統三種主題會記錄於本機。</p>
+
+    <h2>十、字源與訓詁</h2>
+    <p>每字詳情頁最上方設「字源與訓詁」：以《說文解字》原文、反切與說文小篆為核心，附段玉裁注、徐鉉注；字形演變收錄甲骨文、金文、大篆、楚簡帛、秦簡、古文與小篆等字形（Wikimedia Commons「漢字古文字計畫」，公有領域）；歷代字書與韻書彙集《玉篇》《廣韻》《廣雅》《爾雅》（含郭璞注）《釋名》《方言》與《康熙字典》的相關條目。資料按每 256 個碼位分片載入，該字無條目時不顯示此節。</p>
+    <p>《說文釋例》《說文通訓定聲》《廣雅疏證》等書因暫無合適授權的數位本未收錄；亦不收錄現代論文觀點。所有原文均節錄自公有領域古籍的校勘轉錄，完整內容請參看原書。</p>
   `,
   en: `
     <h2>The studio (home page)</h2>
@@ -124,6 +128,10 @@ export const HELP = {
 
     <h2>9. Keyboard and Accessibility</h2>
     <p>All main actions are keyboard accessible. <kbd>Esc</kbd> closes dialogs. Light, dark and system themes are remembered locally.</p>
+
+    <h2>10. Origins &amp; Exegesis</h2>
+    <p>Every character page opens with “Origins &amp; Exegesis”: the Shuowen Jiezi definition, fanqie reading and seal glyph form the core, with Duan Yucai’s and Xu Xuan’s commentaries attached. The evolution strip collects oracle-bone, bronze, large-seal, Chu silk/bamboo, Qin slip, ancient-script and small-seal forms (Wikimedia Commons “Ancient Chinese characters” project, public domain). Historical dictionaries add entries from Yupian, Guangyun, Guangya, Erya (with Guo Pu’s commentary), Shiming, Fangyan and the Kangxi Dictionary. Data loads per 256-code-point shard; characters without entries omit the section.</p>
+    <p>Shuowen Shili, Shuowen Tongxun Dingsheng and Guangya Shuzheng are not included for lack of a suitably licensed digital edition; modern scholarship is out of scope. All texts are excerpted from scholarly transcriptions of public-domain works.</p>
   `,
   ja: `
     <h2>造字スタジオ（ホーム）</h2>
@@ -187,6 +195,10 @@ export const HELP = {
 
     <h2>9. キーボードとアクセシビリティ</h2>
     <p>主要操作はキーボードで実行できます。<kbd>Esc</kbd> でダイアログを閉じます。ライト・ダーク・システムテーマはローカルに記憶されます。</p>
+
+    <h2>10. 字源と訓詁</h2>
+    <p>各字の詳細頁の冒頭に「字源と訓詁」を表示します。『説文解字』の原文・反切・説文小篆を核に、段玉裁注と徐鉉注を付し、甲骨文・金文・大篆・楚簡帛・秦簡・古文・小篆などの字形（Wikimedia Commons「漢字古文字計画」、パブリックドメイン）を並べます。歴代の字書・韻書として『玉篇』『広韻』『広雅』『爾雅』（郭璞注を含む）『釈名』『方言』『康熙字典』の関連項目を集成します。データは 256 碼位ごとの断片で読み込み、収録のない字では本節を表示しません。</p>
+    <p>『説文釈例』『説文通訓定声』『広雅疏証』は適切なライセンスの電子版がないため未収録です。現代の研究論文は対象外です。原文はすべてパブリックドメイン古籍の校勘転録からの抜粋です。完全な内容は原書を参照してください。</p>
   `
 };
 
@@ -202,6 +214,8 @@ export const ABOUT_EXTRA = {
       <li>OCR 僅針對現代字形，首次需要網路連線；不支援甲骨文、金文等專業古文字識別。</li>
       <li>公開字形依賴 GitHub Issue 人工審核，非即時。</li>
     </ul>
+    <h2>字源資料</h2>
+    <p>《說文解字》原文與段玉裁注取自 shuowenjiezi/shuowen（Apache-2.0）；說文小篆圖取自 shuowen.org（Apache-2.0）；《玉篇》《廣韻》《廣雅》以 Kanripo 所收宋元刊本為底本（CC BY-SA）；《爾雅》（含郭璞注）《釋名》《方言》取自維基文庫（CC BY-SA）；《康熙字典》取自殆知閣轉錄；出土字形與傳抄字形圖取自 Wikimedia Commons「漢字古文字計畫」（公有領域）。各字詳情頁的「資料來源與授權」列出全部出處。</p>
     <h2>授權</h2>
     <p>本站程式碼以 GNU GPL v3.0 發布，以相容 CHISE 衍生 IDS 資料與 HanziLookupJS。字型檔案不隨站分發。</p>
   `,
@@ -216,6 +230,8 @@ export const ABOUT_EXTRA = {
       <li>OCR targets modern forms and needs a network connection on first use; it does not recognise oracle-bone or bronze inscriptions.</li>
       <li>Public glyphs depend on manual GitHub Issue review and are not instant.</li>
     </ul>
+    <h2>Lexical data</h2>
+    <p>Shuowen Jiezi text and Duan Yucai’s commentary come from shuowenjiezi/shuowen (Apache-2.0); seal glyph images from shuowen.org (Apache-2.0); Yupian, Guangyun and Guangya follow the Song–Yuan editions collected by Kanripo (CC BY-SA); Erya (with Guo Pu’s commentary), Shiming and Fangyan come from Wikisource (CC BY-SA); the Kangxi Dictionary from the Daizhige transcription; excavated and transmitted glyph images from the Wikimedia Commons “Ancient Chinese characters” project (public domain). Each character page lists all attributions under “Sources &amp; licenses”.</p>
     <h2>Licence</h2>
     <p>The site’s code is released under GNU GPL v3.0 to remain compatible with CHISE-derived IDS data and HanziLookupJS. No font files are distributed.</p>
   `,
@@ -230,6 +246,8 @@ export const ABOUT_EXTRA = {
       <li>OCR は現代字形向けで、初回はネットワークが必要です。甲骨文・金文などの専門認識には対応しません。</li>
       <li>公開字形は GitHub Issue の手動審査に依存し、即時ではありません。</li>
     </ul>
+    <h2>字源データ</h2>
+    <p>『説文解字』原文と段玉裁注は shuowenjiezi/shuowen（Apache-2.0）、説文小篆図は shuowen.org（Apache-2.0）より。『玉篇』『広韻』『広雅』は Kanripo 所収の宋元刊本（CC BY-SA）に拠り、『爾雅』（郭璞注を含む）『釈名』『方言』はウィキソース（CC BY-SA）、『康熙字典』は殆知閣の転録、出土・伝抄字形図は Wikimedia Commons「漢字古文字計画」（パブリックドメイン）より取得しています。各字の詳細頁「出典とライセンス」にすべての出処を記載します。</p>
     <h2>ライセンス</h2>
     <p>本サイトのコードは GNU GPL v3.0 で公開します。CHISE 由来 IDS データと HanziLookupJS との互換性のためです。書体ファイルは配布しません。</p>
   `

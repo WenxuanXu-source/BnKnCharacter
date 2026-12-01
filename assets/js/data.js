@@ -244,6 +244,45 @@ export function analyzeIds(text) {
   return { valid: true, complete: nodeComplete(node), node, leaves, ops };
 }
 
+/* ---------------------------------------------------------------- word data (字源/訓詁) */
+const wdState = { index: null, indexPromise: null, shards: new Map(), shardPromises: new Map() };
+
+export function wordPageFor(cp) {
+  return ((cp & ~0xFF) >>> 0).toString(16).padStart(4, '0');
+}
+
+export function loadWordIndex() {
+  if (wdState.index) return Promise.resolve(wdState.index);
+  if (!wdState.indexPromise) {
+    wdState.indexPromise = fetchJson('data/worddata/index.json')
+      .then((d) => { wdState.index = d; return d; })
+      .catch((err) => { wdState.indexPromise = null; throw err; });
+  }
+  return wdState.indexPromise;
+}
+
+export function loadWordShard(page) {
+  if (wdState.shards.has(page)) return Promise.resolve(wdState.shards.get(page));
+  if (!wdState.shardPromises.has(page)) {
+    const p = fetch(`data/worddata/${page}.json`, { cache: 'no-cache' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        wdState.shards.set(page, d);
+        if (wdState.shards.size > 24) wdState.shards.delete(wdState.shards.keys().next().value);
+        return d;
+      })
+      .catch(() => null)
+      .finally(() => wdState.shardPromises.delete(page));
+    wdState.shardPromises.set(page, p);
+  }
+  return wdState.shardPromises.get(page);
+}
+
+export async function wordEntryFor(cp, ch) {
+  const d = await loadWordShard(wordPageFor(cp));
+  return d?.[ch] || null;
+}
+
 /* ---------------------------------------------------------------- component index */
 function ensureComponentIndex() {
   if (state.componentIndex || !state.search) return state.componentIndex;

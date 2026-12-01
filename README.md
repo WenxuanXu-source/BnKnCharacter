@@ -25,6 +25,7 @@ No account, no server, no database, no tracking. Glyphs are processed in the vis
 | Export | Transparent PNG with pHYs DPI metadata, resolution multipliers, customized pixel size; SVG with physical `width`/`height` in points |
 | Handwriting | Offline recognition with HanziLookupJS (~9,500 characters); candidates expanded to 50+ similar forms and linked to the database |
 | Readings | Pinyin, zhuyin, Hangul and Vietnamese readings from Unihan (44,354 characters) |
+| Origins & exegesis | Character pages open with the Shuowen Jiezi definition, fanqie and seal glyph, Duan Yucai / Xu Xuan / Xu Kai commentaries, a glyph-evolution strip (oracle bone → bronze → large seal → Chu silk → Qin slips → ancient script → small seal) and entries from Yupian, Guangyun, Guangya, Erya (with Guo Pu), Shiming, Fangyan and the Kangxi Dictionary; data is sharded per 256 code points and loaded on demand |
 | Image OCR | Tesseract.js with `chi_tra` / `chi_sim`, crop box, paste/drop/upload; lazy-loaded from CDN |
 | Comparison | Side-by-side cards, independent font/size/bold, separate PNG/SVG downloads |
 | Library | Local IndexedDB saves; public glyph candidates via reviewed GitHub Issues; matching candidates appear on character detail pages |
@@ -61,6 +62,10 @@ assets/js/libraryStore.js   IndexedDB + GitHub Issue submission
 assets/js/i18n.js           zh-Hant / en / ja vocabulary
 assets/js/helpContent.js    trilingual guide and data/licence notes
 data/readings.json          Unihan pinyin, zhuyin, Hangul and Vietnamese readings
+data/worddata/              per-character lexical data shards (說文, 玉篇, 廣韻, 康熙 等),
+                            one JSON per 256 code points + index.json with sources
+assets/seal/                說文小篆 images (shuowen.org, one PNG per character)
+assets/glyphs/              historical glyph SVGs (hanzi-glyphs layers + ACC 大篆/六書通)
 data/                       generated indices and reference coverage table
 assets/vendor/              HanziLookupJS + mmah.json + GPL licence
 scripts/                    data fetch/build scripts
@@ -95,6 +100,13 @@ Generated from the latest UCD at build time (currently **Unicode 18.0.0**, built
 | [HanziLookupJS](https://github.com/gugray/HanziLookupJS) + `mmah.json` | offline handwriting recognition | GPL-3.0; mmah data under the Arphic Public Licence |
 | [Tesseract.js](https://github.com/naptha/tesseract.js) + tessdata_fast | image OCR (loaded on demand) | Apache-2.0 |
 | [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data) (Make Me a Hanzi) | per-stroke skeletons used when editing a composed glyph (loaded per character on demand) | Arphic Public Licence |
+| [shuowenjiezi/shuowen](https://github.com/shuowenjiezi/shuowen) | Shuowen Jiezi text, Duan Yucai commentary, Xu Xuan / Xu Kai notes | Apache-2.0 (data) |
+| [shuowen.org](https://www.shuowen.org/) | 說文小篆 seal glyph images | Apache-2.0 (data) |
+| [Kanripo](https://www.kanripo.org/) KR1j0022 / KR1j0055 / KR1j0008 | 重修玉篇, 重修廣韻, 廣雅 (Song–Yuan editions) | CC BY-SA |
+| [Wikisource](https://zh.wikisource.org/) 爾雅 / 釋名 / 方言 | punctuated base text + Guo Pu commentary | CC BY-SA (PD originals) |
+| [Daizhige 殆知閣](https://github.com/garychowcmu/daizhigev20) | 康熙字典 transcription | PD original, transcription as published |
+| [hanzi-glyphs](https://github.com/zhouyongh/hanzi-glyphs) | oracle-bone, bronze, seal, clerical, Chu, Qin-slip, transmitted-ancient, regular glyph SVG layers | CC0-1.0 / CC BY 4.0 / OFL (per layer) |
+| [Wikimedia Commons: Ancient Chinese characters project](https://commons.wikimedia.org/wiki/Commons:Ancient_Chinese_characters_project) | 大篆 (large seal) and 六書通 supplemental glyph SVG drawings | Public domain |
 
 The character counts, block ranges, radical lists and IDS counts in the interface are read from `data/meta.json`; ranges are **not hard-coded** in the UI.
 
@@ -105,6 +117,29 @@ bash scripts/fetch-data.sh       # Downloads UCD + Unihan + cjkvi-ids into scrip
 node scripts/build-data.mjs      # Writes data/search.json, variants, radicals, components, meta
 python scripts/build-readings.py # Writes data/readings.json (pinyin, zhuyin, Hangul, Vietnamese)
 ```
+
+### Regenerating the lexical data (字源與訓詁)
+
+```bash
+python scripts/build_worddata.py shuowen   # shuowenjiezi/shuowen JSON → build/shuowen.json
+python scripts/build_worddata.py yupian    # Kanripo 重修玉篇 → build/yupian.json
+python scripts/build_worddata.py guangyun  # Kanripo 重修廣韻 → build/guangyun.json
+python scripts/build_worddata.py kangxi    # 殆知閣 康熙字典 → build/kangxi.json
+python scripts/build_worddata.py wsfetch   # fetch 爾雅/釋名/方言 wikitext → scripts/cache/ws
+python scripts/build_worddata.py erya      # align Wikisource body with Kanripo 郭注
+python scripts/build_worddata.py shiming
+python scripts/build_worddata.py fangyan
+python scripts/build_worddata.py guangya   # Kanripo 廣雅
+python scripts/build_worddata.py glyphs    # ACC title records → build/glyphs.json
+python scripts/build_worddata.py glyphs_repo # hanzi-glyphs glyphs.csv → build/glyphs_repo.json
+python scripts/build_worddata.py download  # assets/seal/*.png + assets/glyphs/*.svg (resumable)
+python scripts/build_worddata.py shard     # → data/worddata/*.json + index.json
+```
+
+`scripts/cache/research/commons_enum_acc.py` enumerates the Wikimedia Commons ACC
+files (search partitions + template scraping, resumable under API rate limits).
+Shuowen Shili, Shuowen Tongxun Dingsheng and Guangya Shuzheng are intentionally
+absent: no suitably licensed digital edition exists.
 
 The generated files are committed so GitHub Pages needs no build step.
 

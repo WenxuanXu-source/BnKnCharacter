@@ -40,7 +40,7 @@ assert.ok(readings['6728'].k?.length);
 
 assert.ok(Object.keys(ko).length > 400, 'Korean dictionary should be complete');
 assert.ok(Object.keys(vi).length > 400, 'Vietnamese dictionary should be complete');
-for (const key of ['nav.studio', 'studio.title', 'similar.title', 'char.pinyin', 'export.sizeCheck']) {
+for (const key of ['nav.studio', 'studio.title', 'similar.title', 'char.pinyin', 'export.sizeCheck', 'wd.title', 'wd.kangxi']) {
   assert.ok(ko[key], 'Korean key missing: ' + key);
   assert.ok(vi[key], 'Vietnamese key missing: ' + key);
 }
@@ -101,6 +101,43 @@ function validIds(text) {
 let invalid = 0;
 for (const s of ids) if (s && !validIds(s)) invalid++;
 assert.equal(invalid, 0, 'all bundled IDS strings should parse');
+
+/* ---------------------------------------------------------------- word data (字源/訓詁) */
+const wdIndex = json('data/worddata/index.json');
+assert.equal(wdIndex.schema, 1);
+assert.equal(wdIndex.sources.length, 12, 'expected 12 attributed sources');
+assert.ok(wdIndex.counts.chars > 20000, 'word data should cover most common characters');
+assert.ok(Array.isArray(wdIndex.scriptOrder) && wdIndex.scriptOrder.includes('oracle'));
+for (const id of ['shuowen', 'duan', 'seal', 'yupian', 'guangyun', 'kangxi', 'erya', 'shiming', 'fangyan']) {
+  assert.ok(wdIndex.sources.some((s) => s.id === id), `missing source ${id}`);
+}
+
+for (const page of fs.readdirSync(path.join(root, 'data/worddata'))) {
+  if (!/^[0-9a-f]{4}\.json$/.test(page)) continue;
+  const base = parseInt(page.slice(0, 4), 16);
+  const shard = json(`data/worddata/${page}`);
+  for (const [ch, e] of Object.entries(shard)) {
+    const cp = ch.codePointAt(0);
+    assert.ok(cp >= base && cp <= base + 0xff, `${ch} must live in shard ${page}`);
+    if (e.sw) assert.ok(e.sw.exp, `${ch} shuowen entry should have explanation`);
+    if (e.sw?.sealimg) assert.ok(fs.existsSync(path.join(root, `assets/seal/${e.sw.sealimg}.png`)), `missing seal png for ${ch}`);
+    if (e.swv?.sealimg) assert.ok(fs.existsSync(path.join(root, `assets/seal/${e.swv.sealimg}.png`)), `missing variant seal png for ${ch}`);
+    if (e.gl) {
+      for (const [script, arr] of Object.entries(e.gl)) {
+        assert.ok(['oracle', 'bronze', 'seal', 'bigseal', 'silk', 'slip', 'ancient', 'clerical', 'liushutong', 'kaishu'].includes(script), `unknown script ${script}`);
+        for (const rec of arr) assert.ok(fs.existsSync(path.join(root, `assets/glyphs/${rec.f}`)), `missing glyph ${rec.f}`);
+      }
+    }
+    if (e.dicts?.guangyun) {
+      for (const r of e.dicts.guangyun) assert.ok(r.rh && r.tone, `${ch} guangyun entry needs rhyme+tone`);
+    }
+  }
+}
+const wdYi = json('data/worddata/4e00.json');
+assert.ok(wdYi['一']?.sw?.exp.includes('惟初太始'), '一 should carry the Shuowen definition');
+const wdTian = json('data/worddata/5900.json');
+assert.ok(wdTian['天']?.sw?.duan?.length, '天 should include Duan Yucai commentary');
+assert.ok(wdTian['天']?.dicts?.yupian?.length, '天 should appear in Yupian');
 
 console.log(`OK · Unicode ${meta.unicodeVersion} · ${meta.counts.characters} characters · ${meta.counts.withIds} IDS · ${meta.counts.withVariants} variants`);
 console.log(`OK · ${radicals.length} radicals · ${components.common.length + components.rare.length} components · ${meta.blocks.length} blocks`);
