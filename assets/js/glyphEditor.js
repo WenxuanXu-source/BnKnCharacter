@@ -185,6 +185,8 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
       <button type="button" data-etool="select" class="is-active">${t('draw.select')}</button>
       <button type="button" data-etool="add">${t('studio.addStroke')}</button>
       <button type="button" data-etool="freehand">${t('studio.freehand')}</button>
+      <button type="button" data-etool="cut" title="${t('studio.cutHint')}">${t('studio.cutTool')}</button>
+      <button type="button" data-emerge title="${t('studio.mergeHint')}">${t('studio.mergeStrokes')}</button>
       <button type="button" data-elib>${t('studio.strokeLibrary')}</button>
       <span class="sep"></span>
       <select data-addtype>${STROKE_TYPES.map((id) => `<option value="${id}">${t('strokes.' + id)}</option>`).join('')}</select>
@@ -248,112 +250,199 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
     return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
   }
 
-  function mediansToInk(medians, ink) {
+  /**
+   * hanzi-writer medians and per-stroke outlines share a y-up frame; glyph
+   * outlines are y-down. Returns both the medians mapped into the ink box and
+   * the affine matrix that maps stroke outline paths into the same box.
+   *
+   * The frame must come from the union of the stroke OUTLINES, not from the
+   * median skeleton: medians are centre lines and stop half a stroke-width
+   * short of the ink edge, so fitting them to the ink box shrinks and shifts
+   * every stroke shape.
+   */
+  function medianFrame(medians, ink, shapes) {
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
-    for (const m of medians) {
-      for (const p of m) {
-        if (!Array.isArray(p) || p.length < 2) continue;
-        bx0 = Math.min(bx0, p[0]); by0 = Math.min(by0, p[1]);
-        bx1 = Math.max(bx1, p[0]); by1 = Math.max(by1, p[1]);
+    const add = (x0, y0, x1, y1) => {
+      bx0 = Math.min(bx0, x0); by0 = Math.min(by0, y0);
+      bx1 = Math.max(bx1, x1); by1 = Math.max(by1, y1);
+    };
+    for (const d of shapes || []) {
+      try {
+        const b = pathBounds(d);
+        if (Number.isFinite(b.x)) add(b.x, b.y, b.x + b.w, b.y + b.h);
+      } catch {}
+    }
+    if (!Number.isFinite(bx0)) {
+      for (const m of medians) {
+        for (const p of m) {
+          if (!Array.isArray(p) || p.length < 2) continue;
+          add(p[0], p[1], p[0], p[1]);
+        }
       }
     }
-    if (!Number.isFinite(bx0)) return [];
+    if (!Number.isFinite(bx0)) return null;
     const mw = Math.max(bx1 - bx0, 1e-4);
     const mh = Math.max(by1 - by0, 1e-4);
-    return medians
+    const sx = ink.w / mw;
+    const sy = ink.h / mh;
+    const matrix = [sx, 0, 0, -sy, ink.x - bx0 * sx, ink.y + by1 * sy];
+    const list = medians
       .map((m) => (Array.isArray(m) ? m : [])
         .filter((p) => Array.isArray(p) && p.length >= 2)
-        .map(([x, y]) => ({
-          x: ink.x + ((x - bx0) / mw) * ink.w,
-          // hanzi-writer medians use a y-up coordinate system; the glyph
-          // outlines use y-down, so flip vertically while aligning.
-          y: ink.y + ((by1 - y) / mh) * ink.h
-        })))
+        .map(([x, y]) => ({ x: matrix[0] * x + matrix[4], y: matrix[3] * y + matrix[5] })))
       .filter((m) => m.length >= 2);
+    return { list, matrix };
   }
 
-  function medianDistance(pt, poly) {
-    let best = Infinity;
-    for (let i = 1; i < poly.length; i++) {
-      const d = distToSegment(pt, poly[i - 1], poly[i]);
-      if (d < best) best = d;
+  function samplePolyline(pts, step) {
+    const out = [];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const d = Math.hypot(b.x - a.x, b.y - a.y);
+      const n = Math.max(1, Math.ceil(d / step));
+      for (let k = 0; k < n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
     }
-    return best;
+    if (pts.length) out.push(pts[pts.length - 1]);
+    return out;
   }
 
   /**
-   * Vector clip cells: every ink pixel of the glyph outline is assigned to its
-   * nearest stroke skeleton, then each cell is traced to a vector clip. Their
-   * union covers the whole glyph, so no ink is lost; each cell follows one
-   * stroke, so a click selects the whole stroke rather than a fragment.
+   * Vector clip cells: the glyph ink is partitioned into per-stroke regions.
+   *
+   * The raster carries a padding margin and fits all ink strictly inside the
+   * canvas, because marching squares cannot close a contour that touches the
+   * border — an unpadded raster silently dropped strokes that reached the box
+   * edge (the "glyph loses a stroke when edited" bug).
+   *
+   * Every ink pixel joins the stroke whose centre line is nearest (multi-source
+   * breadth-first flood seeded along the skeletons); later strokes win distance
+   * ties, mirroring paint order. After tracing, the cells are rasterised back
+   * and any ink left uncovered is appended as its own cell, so no ink can be
+   * lost.
    */
+  const RASTER = 640;
+  const RASTER_PAD = 24;
+
   function loopToPath(loop) {
     const fmt = (v) => Math.round(v * 100) / 100;
     return `M ${loop.map((p) => `${fmt(p.x)} ${fmt(p.y)}`).join(' L ')} Z`;
   }
 
   function buildCells(glyphD, medEd, boldWeight) {
-    const S = 640;
-    const scale = S / SIZE;
+    const K = medEd.length;
+    if (!K) return { cells: [], residue: [] };
+    const gb = pathBounds(glyphD);
+    const wx = Math.min(0, gb.x), wy = Math.min(0, gb.y);
+    const ww = Math.max(SIZE, gb.x + gb.w) - wx;
+    const wh = Math.max(SIZE, gb.y + gb.h) - wy;
+    const S = RASTER + RASTER_PAD * 2;
+    const scale = RASTER / Math.max(ww, wh);
+    const cx = wx + ww / 2, cy = wy + wh / 2;
+    const ox = S / 2 - cx * scale;
+    const oy = S / 2 - cy * scale;
+    const toGlyph = (x, y) => ({ x: (x - ox) / scale, y: (y - oy) / scale });
     const canvas = document.createElement('canvas');
     canvas.width = S; canvas.height = S;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.clearRect(0, 0, S, S);
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.fillStyle = '#000';
-    ctx.fill(new Path2D(glyphD), 'nonzero');
+    const gctx = canvas.getContext('2d', { willReadFrequently: true });
+    gctx.setTransform(scale, 0, 0, scale, ox, oy);
+    gctx.fillStyle = '#000';
+    const glyphPath = new Path2D(glyphD);
+    gctx.fill(glyphPath, 'nonzero');
     if (boldWeight > 0) {
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = boldWeight;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
-      ctx.stroke(new Path2D(glyphD));
+      gctx.strokeStyle = '#000';
+      gctx.lineWidth = boldWeight;
+      gctx.lineJoin = 'round';
+      gctx.lineCap = 'round';
+      gctx.stroke(glyphPath);
     }
-    const data = ctx.getImageData(0, 0, S, S).data;
-    const alpha = new Uint8Array(S * S);
+    const img = gctx.getImageData(0, 0, S, S).data;
+    const ink = new Uint8Array(S * S);
     let inkCount = 0;
-    for (let i = 0; i < alpha.length; i++) {
-      const a = data[i * 4 + 3];
-      alpha[i] = a;
+    for (let i = 0; i < ink.length; i++) {
+      const a = img[i * 4 + 3];
+      ink[i] = a;
       if (a > 127) inkCount++;
     }
-    if (!inkCount || !medEd.length) return [];
-    const medPx = medEd.map((m) => m.map((p) => ({ x: p.x * scale, y: p.y * scale })));
+    if (!inkCount) return { cells: [], residue: [] };
+
+    // multi-source BFS over the ink, seeded from every stroke's centre line:
+    // each ink pixel belongs to the stroke whose skeleton is nearest, so one
+    // piece per stroke keeps its natural (possibly forked) shape.
     const assign = new Int16Array(S * S).fill(-1);
-    for (let y = 0; y < S; y++) {
-      for (let x = 0; x < S; x++) {
+    const queue = new Int32Array(S * S * 2);
+    let tail = 0;
+    // later strokes seed first so they win distance ties at junctions
+    for (let k = K - 1; k >= 0; k--) {
+      for (const p of samplePolyline(medEd[k], 2)) {
+        const x = Math.round(p.x * scale + ox), y = Math.round(p.y * scale + oy);
+        if (x < 0 || y < 0 || x >= S || y >= S) continue;
         const idx = y * S + x;
-        if (alpha[idx] <= 127) continue;
-        let best = 0;
-        let bestD = Infinity;
-        for (let k = 0; k < medPx.length; k++) {
-          const d = medianDistance({ x, y }, medPx[k]);
-          if (d < bestD) { bestD = d; best = k; }
-        }
-        assign[idx] = best;
+        if (assign[idx] < 0) { assign[idx] = k; queue[tail++] = idx; }
       }
     }
-    const masks = medPx.map(() => new Uint8Array(S * S));
+    const flood = (throughAll) => {
+      let head = 0;
+      while (head < tail) {
+        const idx = queue[head++];
+        const k = assign[idx];
+        if (k < 0) continue;
+        const x = idx % S;
+        const y = (idx - x) / S;
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= S) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx;
+            if (nx < 0 || nx >= S) continue;
+            const qi = ny * S + nx;
+            if (assign[qi] >= 0) continue;
+            if (!throughAll && ink[qi] <= 127) continue;
+            assign[qi] = k;
+            queue[tail++] = qi;
+          }
+        }
+      }
+    };
+    flood(false);
+    // detached ink that no seed reached: flood through empty space as well
+    let missing = 0;
+    for (let i = 0; i < S * S; i++) if (ink[i] > 127 && assign[i] < 0) missing++;
+    if (missing) {
+      tail = 0;
+      for (let i = 0; i < S * S; i++) if (assign[i] >= 0) queue[tail++] = i;
+      flood(true);
+      for (let i = 0; i < S * S; i++) if (ink[i] > 127 && assign[i] < 0) assign[i] = 0;
+    }
+
+    // grow every stroke region 3px over ALL neighbours (not just opaque ink):
+    // glyph paths can contain hairline seams of semi-transparent pixels that
+    // would otherwise stay uncovered between two cells
+    const masks = [];
+    for (let k = 0; k < K; k++) masks.push(new Uint8Array(S * S));
     for (let y = 0; y < S; y++) {
       for (let x = 0; x < S; x++) {
         const idx = y * S + x;
-        const s = assign[idx];
-        if (s < 0) continue;
-        for (let dy = -4; dy <= 4; dy++) {
-          for (let dx = -4; dx <= 4; dx++) {
-            const qx = x + dx, qy = y + dy;
-            if (qx < 0 || qy < 0 || qx >= S || qy >= S) continue;
-            const qi = qy * S + qx;
-            if (alpha[qi] > 127) masks[s][qi] = 255;
+        if (ink[idx] <= 127) continue;
+        const k = assign[idx];
+        if (k < 0) continue;
+        const mask = masks[k];
+        for (let dy = -3; dy <= 3; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= S) continue;
+          for (let dx = -3; dx <= 3; dx++) {
+            const nx = x + dx;
+            if (nx < 0 || nx >= S) continue;
+            mask[ny * S + nx] = 255;
           }
         }
       }
     }
+
     const cells = [];
-    for (let k = 0; k < masks.length; k++) {
+    for (let k = 0; k < K; k++) {
       const loops = traceAlphaMask(masks[k], S, S, 127);
       if (!loops.length) { cells.push(null); continue; }
-      const mapped = orientLoops(loops.map((loop) => loop.map((p) => ({ x: p.x / scale, y: p.y / scale }))))
+      const mapped = orientLoops(loops.map((loop) => loop.map((p) => toGlyph(p.x, p.y))))
         .map((loop) => {
           const simple = rdp(loop, 1.0);
           return simple.length >= 3 ? simple : loop;
@@ -363,7 +452,73 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
       const d = mapped.map(loopToPath).join(' ');
       cells.push({ d, bounds: pathBounds(d) });
     }
-    return cells;
+
+    // safety net: rasterise the cells again and collect any uncovered ink
+    const cover = document.createElement('canvas');
+    cover.width = S; cover.height = S;
+    const cctx = cover.getContext('2d', { willReadFrequently: true });
+    cctx.setTransform(scale, 0, 0, scale, ox, oy);
+    cctx.fillStyle = '#000';
+    for (const c of cells) if (c) cctx.fill(new Path2D(c.d), 'nonzero');
+    const cimg = cctx.getImageData(0, 0, S, S).data;
+    const loose = new Uint8Array(S * S);
+    let looseCount = 0;
+    for (let i = 0; i < S * S; i++) {
+      if (ink[i] > 127 && cimg[i * 4 + 3] <= 127) { loose[i] = 255; looseCount++; }
+    }
+    const residue = [];
+    if (looseCount > 24) {
+      const seen = new Uint8Array(S * S);
+      const comps = [];
+      for (let i = 0; i < S * S; i++) {
+        if (!loose[i] || seen[i]) continue;
+        const stack = [i];
+        seen[i] = 1;
+        const pix = [];
+        while (stack.length) {
+          const idx = stack.pop();
+          pix.push(idx);
+          const x = idx % S, y = (idx - x) / S;
+          for (let dy = -1; dy <= 1; dy++) {
+            const ny = y + dy;
+            if (ny < 0 || ny >= S) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = x + dx;
+              if (nx < 0 || nx >= S) continue;
+              const qi = ny * S + nx;
+              if (loose[qi] && !seen[qi]) { seen[qi] = 1; stack.push(qi); }
+            }
+          }
+        }
+        if (pix.length >= 24) comps.push(pix);
+      }
+      for (const pix of comps.slice(0, 40)) {
+        const m = new Uint8Array(S * S);
+        for (const idx of pix) {
+          const x = idx % S, y = (idx - x) / S;
+          for (let dy = -1; dy <= 1; dy++) {
+            const ny = y + dy;
+            if (ny < 0 || ny >= S) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = x + dx;
+              if (nx < 0 || nx >= S) continue;
+              m[ny * S + nx] = 255;
+            }
+          }
+        }
+        const loops = traceAlphaMask(m, S, S, 127);
+        const mapped = orientLoops(loops.map((loop) => loop.map((p) => toGlyph(p.x, p.y))))
+          .map((loop) => {
+            const simple = rdp(loop, 1.0);
+            return simple.length >= 3 ? simple : loop;
+          })
+          .filter((loop) => loop.length >= 3);
+        if (!mapped.length) continue;
+        const d = mapped.map(loopToPath).join(' ');
+        residue.push({ d, bounds: pathBounds(d) });
+      }
+    }
+    return { cells, residue };
   }
 
   async function extract(modelToUse) {
@@ -391,28 +546,28 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
       const data = strokeLists[li];
       let pieces = [];
       if (data?.medians?.length) {
-        const medEd = mediansToInk(data.medians, glyphInk);
-        const cells = buildCells(glyphD, medEd, boldWeight, []);
-        for (let k = 0; k < medEd.length; k++) {
-          const clips = [];
-          if (cells[k]?.d) clips.push(cells[k].d);
-          if (!clips.length) continue;
-          let b = null;
-          for (const clip of clips) {
-            const cb = pathBounds(clip);
-            b = b ? {
-              x: Math.min(b.x, cb.x), y: Math.min(b.y, cb.y),
-              w: Math.max(b.x + b.w, cb.x + cb.w) - Math.min(b.x, cb.x),
-              h: Math.max(b.y + b.h, cb.y + cb.h) - Math.min(b.y, cb.y)
-            } : cb;
+        const frame = medianFrame(data.medians, glyphInk, data.strokes);
+        if (frame) {
+          const medEd = frame.list;
+          const { cells, residue } = buildCells(glyphD, medEd, boldWeight);
+          for (let k = 0; k < medEd.length; k++) {
+            const cell = cells[k];
+            if (!cell?.d) continue;
+            pieces.push({
+              id: uid('sk'), type: 'glyph', glyphD, clips: [cell.d], box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
+              weight: boldWeight, leaf: li, char: run.ch, group: uid('gs'),
+              centerline: medEd[k], width: 34, bounds: cell.bounds
+            });
           }
-          pieces.push({
-            id: uid('sk'), type: 'glyph', glyphD, clips, box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
-            weight: boldWeight, leaf: li, char: run.ch, group: uid('gs'),
-            centerline: medEd[k], width: 34, bounds: b
-          });
+          for (const cell of residue) {
+            pieces.push({
+              id: uid('sk'), type: 'glyph', glyphD, clips: [cell.d], box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
+              weight: boldWeight, leaf: li, char: run.ch, group: uid('gs'),
+              centerline: null, width: 0, bounds: cell.bounds, residual: true
+            });
+          }
+          if (pieces.length) usedMedian.add(li);
         }
-        if (pieces.length) usedMedian.add(li);
       }
       if (!pieces.length) {
         const b = pathBounds(glyphD);
@@ -532,28 +687,36 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
   }
 
   /* ---------------------------------------------------------------- render */
+  function piecePart(s) {
+    if (s.type === 'glyph') return { d: s.glyphD, clips: s.clips || [], weight: s.weight || 0, bounds: s.bounds };
+    return { d: s.d, clips: [], weight: s.weight || 0, bounds: s.bounds };
+  }
+  function pieceParts(s) { return s.type === 'multi' ? (s.parts || []) : [piecePart(s)]; }
+
   function drawPiece(s, color = INK, alpha = 1, withWeight = true) {
     const m = finalMatrix(s);
-    const path = s.type === 'glyph' ? new Path2D(s.glyphD) : new Path2D(s.d);
-    const clips = s.type === 'glyph' ? (s.clips || []) : [];
-    const paint = (clip) => {
-      ctx.save();
-      ctx.transform(...m);
-      ctx.globalAlpha = alpha;
-      if (clip) ctx.clip(new Path2D(clip), 'nonzero');
-      ctx.fillStyle = color;
-      ctx.fill(path, 'nonzero');
-      if (withWeight && alpha === 1 && s.weight > 0) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = s.weight;
-        ctx.lineJoin = 'round';
-        ctx.lineCap = 'round';
-        ctx.stroke(path);
-      }
-      ctx.restore();
-    };
-    if (clips.length) for (const clip of clips) paint(clip);
-    else paint(null);
+    for (const part of pieceParts(s)) {
+      const path = new Path2D(part.d);
+      const clips = part.clips || [];
+      const paint = (clip) => {
+        ctx.save();
+        ctx.transform(...m);
+        ctx.globalAlpha = alpha;
+        if (clip) ctx.clip(new Path2D(clip), 'nonzero');
+        ctx.fillStyle = color;
+        ctx.fill(path, 'nonzero');
+        if (withWeight && alpha === 1 && part.weight > 0) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = part.weight;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.stroke(path);
+        }
+        ctx.restore();
+      };
+      if (clips.length) for (const clip of clips) paint(clip);
+      else paint(null);
+    }
   }
 
   function render() {
@@ -626,18 +789,19 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
         if (best <= tolerance) return st;
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (st.type === 'glyph') {
-        const glyph = new Path2D(st.glyphD);
-        if (!ctx.isPointInPath(glyph, local.x, local.y)) continue;
-        if (!st.clips || !st.clips.length) return st;
-        for (const clip of st.clips) {
-          if (ctx.isPointInPath(new Path2D(clip), local.x, local.y)) return st;
+      for (const part of pieceParts(st)) {
+        const pb = part.bounds;
+        if (pb && (local.x < pb.x - 2 || local.x > pb.x + pb.w + 2 || local.y < pb.y - 2 || local.y > pb.y + pb.h + 2)) continue;
+        const path = new Path2D(part.d);
+        let inside = ctx.isPointInPath(path, local.x, local.y);
+        if (!inside && part.weight > 0) {
+          ctx.lineWidth = part.weight + 0.01;
+          inside = ctx.isPointInStroke(path, local.x, local.y);
         }
-      } else {
-        if (ctx.isPointInPath(st.path, local.x, local.y)) return st;
-        if (st.weight > 0) {
-          ctx.lineWidth = st.weight + 0.01;
-          if (ctx.isPointInStroke(st.path, local.x, local.y)) return st;
+        if (!inside) continue;
+        if (!part.clips || !part.clips.length) return st;
+        for (const clip of part.clips) {
+          if (ctx.isPointInPath(new Path2D(clip), local.x, local.y)) return st;
         }
       }
     }
@@ -652,12 +816,288 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
     return Math.hypot(p.x - (a.x + t * (b.x - a.x)), p.y - (a.y + t * (b.y - a.y)));
   }
 
+  /* ---------------------------------------------------------------- cut & merge */
+  function flattenPath(d) {
+    const tokens = String(d).match(/[MLQCHVZ]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) || [];
+    const loops = [];
+    let cur = null;
+    let x = 0, y = 0, sx = 0, sy = 0;
+    let i = 0;
+    let cmd = null;
+    const num = () => Number(tokens[i++]);
+    const push = (px, py) => {
+      if (!cur) cur = [];
+      const last = cur[cur.length - 1];
+      if (!last || Math.hypot(px - last.x, py - last.y) > 1e-6) cur.push({ x: px, y: py });
+    };
+    const quad = (x0, y0, cx, cy, x1, y1) => {
+      const n = Math.max(2, Math.ceil((Math.hypot(cx - x0, cy - y0) + Math.hypot(x1 - cx, y1 - cy)) / 12));
+      for (let k = 1; k <= n; k++) {
+        const t = k / n, u = 1 - t;
+        push(u * u * x0 + 2 * u * t * cx + t * t * x1, u * u * y0 + 2 * u * t * cy + t * t * y1);
+      }
+    };
+    const cubic = (x0, y0, c1x, c1y, c2x, c2y, x1, y1) => {
+      const n = Math.max(3, Math.ceil((Math.hypot(c1x - x0, c1y - y0) + Math.hypot(c2x - c1x, c2y - c1y) + Math.hypot(x1 - c2x, y1 - c2y)) / 12));
+      for (let k = 1; k <= n; k++) {
+        const t = k / n, u = 1 - t;
+        const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d2 = t * t * t;
+        push(a * x0 + b * c1x + c * c2x + d2 * x1, a * y0 + b * c1y + c * c2y + d2 * y1);
+      }
+    };
+    while (i < tokens.length) {
+      const tk = tokens[i];
+      if (/[MLQCHVZ]/i.test(tk)) { cmd = tk.toUpperCase(); i++; }
+      if (!cmd) break;
+      if (cmd === 'M') {
+        x = num(); y = num();
+        if (cur && cur.length > 1) loops.push(cur);
+        cur = [{ x, y }];
+        sx = x; sy = y;
+        cmd = 'L';
+      } else if (cmd === 'L') {
+        push(x = num(), y = num());
+      } else if (cmd === 'H') {
+        push(x = num(), y);
+      } else if (cmd === 'V') {
+        push(x, y = num());
+      } else if (cmd === 'Q') {
+        const cx = num(), cy = num(), nx = num(), ny = num();
+        quad(x, y, cx, cy, nx, ny);
+        x = nx; y = ny;
+      } else if (cmd === 'C') {
+        const c1x = num(), c1y = num(), c2x = num(), c2y = num(), nx = num(), ny = num();
+        cubic(x, y, c1x, c1y, c2x, c2y, nx, ny);
+        x = nx; y = ny;
+      } else if (cmd === 'Z') {
+        if (cur && cur.length > 2) loops.push(cur);
+        cur = null;
+        cmd = null;
+        x = sx; y = sy;
+      } else break;
+    }
+    if (cur && cur.length > 2) loops.push(cur);
+    return loops;
+  }
+
+  function polyArea(loop) {
+    let a = 0;
+    for (let i = 0; i < loop.length; i++) {
+      const p = loop[i], q = loop[(i + 1) % loop.length];
+      a += p.x * q.y - q.x * p.y;
+    }
+    return a / 2;
+  }
+
+  function loopsBounds(loops) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const loop of loops) for (const p of loop) {
+      x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y);
+      x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+    }
+    return { x: x0, y: y0, w: Math.max(x1 - x0, 0.01), h: Math.max(y1 - y0, 0.01) };
+  }
+
+  function loopsToD(loops) { return loops.map(loopToPath).join(' '); }
+
+  function boundsSide(b, l) {
+    let min = Infinity, max = -Infinity;
+    for (const q of [{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x, y: b.y + b.h }, { x: b.x + b.w, y: b.y + b.h }]) {
+      const v = l.nx * q.x + l.ny * q.y;
+      min = Math.min(min, v); max = Math.max(max, v);
+    }
+    if (max < l.c - 0.01) return -1;
+    if (min > l.c + 0.01) return 1;
+    return 0;
+  }
+
+  function clipHalf(loop, l, keepBelow) {
+    const val = (p) => l.nx * p.x + l.ny * p.y - l.c;
+    const inside = (p) => (keepBelow ? val(p) <= 0 : val(p) >= 0);
+    const out = [];
+    for (let i = 0; i < loop.length; i++) {
+      const cur = loop[i];
+      const prev = loop[(i + loop.length - 1) % loop.length];
+      const ci = inside(cur), pi = inside(prev);
+      if (ci) {
+        if (!pi) {
+          const dp = val(prev), dq = val(cur);
+          const t = dp / (dp - dq);
+          out.push({ x: prev.x + (cur.x - prev.x) * t, y: prev.y + (cur.y - prev.y) * t });
+        }
+        out.push(cur);
+      } else if (pi) {
+        const dp = val(prev), dq = val(cur);
+        const t = dp / (dp - dq);
+        out.push({ x: prev.x + (cur.x - prev.x) * t, y: prev.y + (cur.y - prev.y) * t });
+      }
+    }
+    return out;
+  }
+
+  function clipLoopsFor(loop, l, keepBelow) {
+    const half = clipHalf(loop, l, keepBelow);
+    if (half.length < 3) return [];
+    return Math.abs(polyArea(half)) < 0.5 ? [] : [half];
+  }
+
+  function localLine(st, nx, ny, c) {
+    const m = finalMatrix(st);
+    const lnx = m[0] * nx + m[1] * ny;
+    const lny = m[2] * nx + m[3] * ny;
+    const lc = c - (m[4] * nx + m[5] * ny);
+    const len = Math.hypot(lnx, lny) || 1;
+    return { nx: lnx / len, ny: lny / len, c: lc / len };
+  }
+
+  function pieceMeetsLine(st, l) {
+    for (const part of pieceParts(st)) {
+      const b = part.bounds || st.bounds;
+      if (boundsSide(b, l) === 0) return true;
+    }
+    return false;
+  }
+
+  function splitPart(part, l) {
+    if (part.clips?.length) {
+      let a = [], b = [];
+      for (const c of part.clips) {
+        const loops = flattenPath(c);
+        for (const loop of loops) {
+          if (loop.length < 3) continue;
+          const side = boundsSide(loopsBounds([loop]), l);
+          if (side < 0) { a.push(loop); continue; }
+          if (side > 0) { b.push(loop); continue; }
+          a.push(...clipLoopsFor(loop, l, true));
+          b.push(...clipLoopsFor(loop, l, false));
+        }
+      }
+      if (!a.length || !b.length) return null;
+      return {
+        a: { d: part.d, clips: a.map(loopToPath), weight: part.weight || 0, bounds: loopsBounds(a) },
+        b: { d: part.d, clips: b.map(loopToPath), weight: part.weight || 0, bounds: loopsBounds(b) }
+      };
+    }
+    let a = [], b = [];
+    for (const loop of flattenPath(part.d)) {
+      if (loop.length < 3) continue;
+      const side = boundsSide(loopsBounds([loop]), l);
+      if (side < 0) { a.push(loop); continue; }
+      if (side > 0) { b.push(loop); continue; }
+      a.push(...clipLoopsFor(loop, l, true));
+      b.push(...clipLoopsFor(loop, l, false));
+    }
+    if (!a.length || !b.length) return null;
+    return {
+      a: { d: loopsToD(a), clips: [], weight: part.weight || 0, bounds: loopsBounds(a) },
+      b: { d: loopsToD(b), clips: [], weight: part.weight || 0, bounds: loopsBounds(b) }
+    };
+  }
+
+  function splitPiece(st, l) {
+    if (st.type === 'multi') {
+      const aParts = [], bParts = [];
+      for (const part of st.parts || []) {
+        const side = boundsSide(part.bounds || loopsBounds(flattenPath(part.d)), l);
+        if (side < 0) { aParts.push(part); continue; }
+        if (side > 0) { bParts.push(part); continue; }
+        const halves = splitPart(part, l);
+        if (!halves) {
+          // the bbox crosses the line but the shape itself lies on one side
+          const b = part.bounds || loopsBounds(flattenPath(part.d));
+          const v = l.nx * (b.x + b.w / 2) + l.ny * (b.y + b.h / 2);
+          if (v <= l.c) aParts.push(part); else bParts.push(part);
+          continue;
+        }
+        aParts.push(halves.a);
+        bParts.push(halves.b);
+      }
+      if (!aParts.length || !bParts.length) return null;
+      const mk = (parts) => ({
+        ...st, id: uid('sk'), type: 'multi', parts, weight: 0,
+        bounds: unionBounds(parts.map((p) => p.bounds))
+      });
+      return [mk(aParts), mk(bParts)];
+    }
+    const halves = splitPart(piecePart(st), l);
+    if (!halves) return null;
+    if (st.type === 'glyph') {
+      const mk = (h) => ({ ...st, id: uid('sk'), clips: h.clips, bounds: h.bounds });
+      return [mk(halves.a), mk(halves.b)];
+    }
+    const mk = (h) => ({
+      ...st, id: uid('sk'), d: h.d, path: new Path2D(h.d), bounds: h.bounds,
+      centerline: null, width: 0, parametric: undefined, clips: []
+    });
+    return [mk(halves.a), mk(halves.b)];
+  }
+
+  function performCut(a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 12) return 0;
+    const nx = dy / len, ny = -dx / len;
+    const c = nx * a.x + ny * a.y;
+    const updates = new Map();
+    for (const st of strokes) {
+      const l = localLine(st, nx, ny, c);
+      if (!pieceMeetsLine(st, l)) continue;
+      const halves = splitPiece(st, l);
+      if (!halves) continue;
+      updates.set(st.id, halves);
+    }
+    if (!updates.size) return 0;
+    snapshot();
+    const next = [];
+    const newSel = [];
+    for (const st of strokes) {
+      const halves = updates.get(st.id);
+      if (!halves) { next.push(st); continue; }
+      for (const half of halves) { next.push(half); newSel.push(half.id); }
+    }
+    strokes = next;
+    setSelection(newSel);
+    return updates.size;
+  }
+
+  function mergeSelected() {
+    const sel = selectedStrokes();
+    if (sel.length < 2) return;
+    const parts = [];
+    for (const st of sel) {
+      const m = finalMatrix(st);
+      const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
+      for (const part of pieceParts(st)) {
+        const d = transformD(part.d, m);
+        parts.push({
+          d,
+          clips: (part.clips || []).map((cd) => transformD(cd, m)),
+          weight: (part.weight || 0) * scale,
+          bounds: pathBounds(d)
+        });
+      }
+    }
+    if (!parts.length) return;
+    snapshot();
+    const first = sel[0];
+    const merged = {
+      id: uid('sk'), type: 'multi', parts, box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
+      weight: 0, leaf: first.leaf, char: first.char, group: first.group,
+      centerline: null, width: 0, bounds: unionBounds(parts.map((p) => p.bounds))
+    };
+    const ids = new Set(sel.map((s) => s.id));
+    const idx = strokes.findIndex((s) => s.id === first.id);
+    strokes = strokes.filter((s) => !ids.has(s.id));
+    strokes.splice(Math.max(0, Math.min(idx, strokes.length)), 0, merged);
+    setSelection([merged.id]);
+  }
+
   /* ---------------------------------------------------------------- history */
   function serialize() {
     return JSON.stringify({
       strokes: strokes.map((s) => ({
-        id: s.id, type: s.type, d: s.d, glyphD: s.glyphD, clips: s.clips, box: s.box, M: s.M,
-        weight: s.weight, leaf: s.leaf, char: s.char, group: s.group,
+        id: s.id, type: s.type, d: s.d, glyphD: s.glyphD, clips: s.clips, parts: s.parts, box: s.box, M: s.M,
+        weight: s.weight, leaf: s.leaf, char: s.char, group: s.group, residual: s.residual,
         centerline: s.centerline, parametric: s.parametric, width: s.width, bounds: s.bounds
       })),
       selected: [...selected],
@@ -670,7 +1110,10 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
       const o = { ...s };
       if (!o.clips) o.clips = [];
       if (!o.box) o.box = [1, 0, 0, 1, 0, 0];
-      if (o.type === 'glyph') o.bounds = o.bounds || pathBounds(o.glyphD);
+      if (o.type === 'multi') {
+        o.parts = (o.parts || []).map((p) => ({ ...p, clips: p.clips || [], bounds: p.bounds || pathBounds(p.d) }));
+        o.bounds = o.bounds || unionBounds(o.parts.map((p) => p.bounds));
+      } else if (o.type === 'glyph') o.bounds = o.bounds || pathBounds(o.glyphD);
       else { o.path = new Path2D(o.d); o.bounds = pathBounds(o.d); }
       return o;
     });
@@ -698,6 +1141,11 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
     const p = point(e);
     if (tool === 'add' || tool === 'freehand') {
       drag = { mode: tool, start: p, points: [p], ghost: [p] };
+      return;
+    }
+    if (tool === 'cut') {
+      drag = { mode: 'cut', start: p, ghost: [p, p] };
+      schedule();
       return;
     }
     if (selected.size) {
@@ -774,6 +1222,11 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
       schedule();
       return;
     }
+    if (drag.mode === 'cut') {
+      drag.ghost = [drag.start, p];
+      schedule();
+      return;
+    }
     if (drag.mode === 'add' || drag.mode === 'freehand') {
       drag.points.push(p);
       drag.ghost = drag.points;
@@ -781,7 +1234,7 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
     }
   });
 
-  canvas.addEventListener('pointerup', () => {
+  canvas.addEventListener('pointerup', (e) => {
     if (marquee) {
       const x0 = Math.min(marquee.x, marquee.x + marquee.w);
       const x1 = Math.max(marquee.x, marquee.x + marquee.w);
@@ -797,6 +1250,13 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
       return;
     }
     if (!drag) return;
+    if (drag.mode === 'cut') {
+      performCut(drag.start, point(e));
+      drag = null;
+      setTool('select');
+      schedule();
+      return;
+    }
     if (drag.mode === 'add' || drag.mode === 'freehand') finishAdd(drag);
     drag = null;
     schedule();
@@ -831,10 +1291,12 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
   }
 
   /* ---------------------------------------------------------------- toolbar */
-  host.querySelectorAll('[data-etool]').forEach((b) => b.addEventListener('click', () => {
-    tool = b.dataset.etool;
-    host.querySelectorAll('[data-etool]').forEach((x) => x.classList.toggle('is-active', x === b));
-  }));
+  function setTool(name) {
+    tool = name;
+    host.querySelectorAll('[data-etool]').forEach((x) => x.classList.toggle('is-active', x.dataset.etool === name));
+  }
+  host.querySelectorAll('[data-etool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.etool)));
+  host.querySelector('[data-emerge]').addEventListener('click', mergeSelected);
   host.querySelector('[data-elib]').addEventListener('click', () => {
     libraryOpen = !libraryOpen;
     syncLibrary();
@@ -868,6 +1330,7 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
     const v = Number(e.target.value) / 100;
     for (const s of selectedStrokes()) {
       s.weight = s.box[0] === 1 ? v * 20 : v * 0.02;
+      if (s.type === 'multi') for (const part of s.parts) part.weight = s.weight;
     }
     schedule();
   });
@@ -894,6 +1357,16 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
       selected.clear();
       schedule();
     } else if (e.key === 'Escape') { selected.clear(); schedule(); }
+    else if (e.key.startsWith('Arrow') && selected.size) {
+      const step = e.shiftKey ? 10 : 1;
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+      if (!dx && !dy) return;
+      e.preventDefault();
+      snapshot();
+      for (const s of selectedStrokes()) s.M = mul(translateMatrix(dx, dy), s.M);
+      schedule();
+    }
   }
   document.addEventListener('keydown', onKey);
 
@@ -937,21 +1410,18 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
     for (const st of strokes) {
       const m = finalMatrix(st);
       const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
-      const weight = st.weight > 0 ? st.weight * scale : 0;
-      const strokeAttrs = weight > 0
-        ? { stroke: 'currentColor', strokeWidth: weight, lineCap: 'round', lineJoin: 'round' }
-        : {};
-      if (st.type === 'glyph') {
-        const d = transformD(st.glyphD, m);
-        const clips = (st.clips || []).map((c) => transformD(c, m));
+      for (const part of pieceParts(st)) {
+        const weight = part.weight > 0 ? part.weight * scale : 0;
+        const strokeAttrs = weight > 0
+          ? { stroke: 'currentColor', strokeWidth: weight, lineCap: 'round', lineJoin: 'round' }
+          : {};
+        const d = transformD(part.d, m);
+        const clips = (part.clips || []).map((c) => transformD(c, m));
         if (!clips.length) {
           paths.push({ d, fill: 'currentColor', ...strokeAttrs });
         } else {
           for (const clip of clips) paths.push({ d, clip, fill: 'currentColor', ...strokeAttrs });
         }
-      } else {
-        const d = transformD(st.d, m);
-        paths.push({ d, fill: 'currentColor', ...strokeAttrs });
       }
     }
     const b = unionBounds([{ x: 0, y: 0, w: SIZE, h: SIZE }, ...strokes.map(strokeBounds)]);
