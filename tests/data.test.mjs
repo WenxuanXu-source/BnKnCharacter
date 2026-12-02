@@ -105,10 +105,10 @@ assert.equal(invalid, 0, 'all bundled IDS strings should parse');
 /* ---------------------------------------------------------------- word data (字源/訓詁) */
 const wdIndex = json('data/worddata/index.json');
 assert.equal(wdIndex.schema, 1);
-assert.equal(wdIndex.sources.length, 12, 'expected 12 attributed sources');
+assert.equal(wdIndex.sources.length, 22, 'expected 22 attributed sources');
 assert.ok(wdIndex.counts.chars > 20000, 'word data should cover most common characters');
 assert.ok(Array.isArray(wdIndex.scriptOrder) && wdIndex.scriptOrder.includes('oracle'));
-for (const id of ['shuowen', 'duan', 'seal', 'yupian', 'guangyun', 'kangxi', 'erya', 'shiming', 'fangyan']) {
+for (const id of ['shuowen', 'duan', 'seal', 'yupian', 'guangyun', 'kangxi', 'erya', 'shiming', 'fangyan', 'xichuan', 'leipian', 'jijun', 'longkan', 'hongwu', 'yunhui', 'wujing', 'ganlu', 'piya', 'eryayi']) {
   assert.ok(wdIndex.sources.some((s) => s.id === id), `missing source ${id}`);
 }
 

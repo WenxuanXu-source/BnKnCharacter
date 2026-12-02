@@ -508,7 +508,7 @@ async function renderChar(main, cpText) {
       const rows = dicts.guangyun.map((r) => entryLine([r.tone, r.rh].filter(Boolean).join(' · '), r.n, { fq: r.fq || '' })).join('');
       cards.push(wdCard(t('wd.guangyun'), rows));
     }
-    for (const [key, title] of [['guangya', 'wd.guangya'], ['erya', 'wd.erya'], ['fangyan', 'wd.fangyan'], ['shiming', 'wd.shiming']]) {
+    for (const [key, title] of [['xichuan', 'wd.xichuan'], ['leipian', 'wd.leipian'], ['wujing', 'wd.wujing'], ['ganlu', 'wd.ganlu'], ['longkan', 'wd.longkan'], ['jijun', 'wd.jijun'], ['hongwu', 'wd.hongwu'], ['yunhui', 'wd.yunhui'], ['guangya', 'wd.guangya'], ['erya', 'wd.erya'], ['piya', 'wd.piya'], ['eryayi', 'wd.eryayi'], ['fangyan', 'wd.fangyan'], ['shiming', 'wd.shiming']]) {
       const d = dicts[key];
       if (!d || !d.l || !d.l.length) continue;
       const rows = d.l.map((r) => entryLine(r.p || '', r.t, { notes: r.n || null })).join('');

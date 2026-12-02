@@ -104,7 +104,7 @@ Generated from the latest UCD at build time (currently **Unicode 18.0.0**, built
 | [shuowen.org](https://www.shuowen.org/) | 說文小篆 seal glyph images | Apache-2.0 (data) |
 | [Kanripo](https://www.kanripo.org/) KR1j0022 / KR1j0055 / KR1j0008 | 重修玉篇, 重修廣韻, 廣雅 (Song–Yuan editions) | CC BY-SA |
 | [Wikisource](https://zh.wikisource.org/) 爾雅 / 釋名 / 方言 | punctuated base text + Guo Pu commentary | CC BY-SA (PD originals) |
-| [Daizhige 殆知閣](https://github.com/garychowcmu/daizhigev20) | 康熙字典 transcription | PD original, transcription as published |
+| [Daizhige 殆知閣](https://github.com/garychowcmu/daizhigev20) | 康熙字典, 說文解字繫傳, 類篇, 集韻, 龍龕手鑑, 洪武正韻, 古今韻會舉要, 五經文字, 干祿字書, 埤雅, 爾雅翼 transcriptions | PD originals, transcription as published |
 | [hanzi-glyphs](https://github.com/zhouyongh/hanzi-glyphs) | oracle-bone, bronze, seal, clerical, Chu, Qin-slip, transmitted-ancient, regular glyph SVG layers | CC0-1.0 / CC BY 4.0 / OFL (per layer) |
 | [Wikimedia Commons: Ancient Chinese characters project](https://commons.wikimedia.org/wiki/Commons:Ancient_Chinese_characters_project) | 大篆 (large seal) and 六書通 supplemental glyph SVG drawings | Public domain |
 
@@ -125,6 +125,16 @@ python scripts/build_worddata.py shuowen   # shuowenjiezi/shuowen JSON → build
 python scripts/build_worddata.py yupian    # Kanripo 重修玉篇 → build/yupian.json
 python scripts/build_worddata.py guangyun  # Kanripo 重修廣韻 → build/guangyun.json
 python scripts/build_worddata.py kangxi    # 殆知閣 康熙字典 → build/kangxi.json
+python scripts/build_worddata.py xichuan   # 殆知閣 說文解字繫傳
+python scripts/build_worddata.py leipian   # 殆知閣 類篇
+python scripts/build_worddata.py jijun     # 殆知閣 集韻
+python scripts/build_worddata.py longkan   # 殆知閣 龍龕手鑑
+python scripts/build_worddata.py hongwu    # 殆知閣 洪武正韻
+python scripts/build_worddata.py yunhui    # 殆知閣 古今韻會舉要
+python scripts/build_worddata.py wujing    # 殆知閣 五經文字
+python scripts/build_worddata.py ganlu     # 殆知閣 干祿字書
+python scripts/build_worddata.py piya      # 殆知閣 埤雅
+python scripts/build_worddata.py eryayi    # 殆知閣 爾雅翼
 python scripts/build_worddata.py wsfetch   # fetch 爾雅/釋名/方言 wikitext → scripts/cache/ws
 python scripts/build_worddata.py erya      # align Wikisource body with Kanripo 郭注
 python scripts/build_worddata.py shiming
@@ -135,6 +145,11 @@ python scripts/build_worddata.py glyphs_repo # hanzi-glyphs glyphs.csv → build
 python scripts/build_worddata.py download  # assets/seal/*.png + assets/glyphs/*.svg (resumable)
 python scripts/build_worddata.py shard     # → data/worddata/*.json + index.json
 ```
+
+The 殆知閣 transcriptions are simplified-character texts; the build converts them to
+standard (GB) traditional with the [OpenCC](https://github.com/BYVoid/OpenCC) s2t
+dictionaries (fetched once into `scripts/cache/opencc/`: `STCharacters.txt`,
+`STPhrases.txt`), followed by normalisation of a few orthodox variants (爲→為, 裏, 敎→教 …).
 
 `scripts/cache/research/commons_enum_acc.py` enumerates the Wikimedia Commons ACC
 files (search partitions + template scraping, resumable under API rate limits).

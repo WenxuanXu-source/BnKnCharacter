@@ -381,10 +381,30 @@ def step_kangxi():
                 prev['t'] += ' ' + text
                 prev['extra'] = True
                 cur = prev
+            # the third column carries the traditional head form
+            trad = cols[2].strip()
+            if len(trad) == 1 and is_cjk(trad) and trad != ch:
+                te = out.get(trad)
+                if te is None:
+                    out[trad] = {'loc': loc, 'rad': rad, 't': text}
+                elif text not in te['t']:
+                    te['t'] = te['t'] + ' ' + text
+                    te['extra'] = True
             n += 1
     save_json(os.path.join(BUILD, 'kangxi.json'), out)
     print('kangxi rows', n, 'chars', len(out))
     step_kangxi_yuding(out)
+    s2t = s2t_map()
+    for ch in list(out):
+        tr = s2t.get(ch)
+        if tr and tr != ch:
+            e = out[ch]
+            dst = out.get(tr)
+            if dst is None:
+                out[tr] = dict(e)
+            elif e['t'] not in dst['t']:
+                dst['t'] = (dst['t'] + ' ' + e['t']).strip()
+                dst['yd'] = True
     save_json(os.path.join(BUILD, 'kangxi.json'), out)
     print('kangxi merged chars', len(out))
 
@@ -750,6 +770,388 @@ def step_guangya():
                     put(out, ch, item, 14)
     save_json(os.path.join(BUILD, 'guangya.json'), out, compact=True)
     print('guangya tiao', total, 'chars', len(out))
+
+# ---------------------------------------------------------------- 殆知閣 小學 texts
+# 簡→繁 mapping (國標繁體 via Unihan kTraditionalVariant) so that entries in
+# simplified transcriptions also land on the traditional head-char page.
+
+_S2T = None
+
+def s2t_map():
+    global _S2T
+    if _S2T is None:
+        p = os.path.join(BUILD, 's2t.json')
+        m = load_json(p)
+        if m is None:
+            import zipfile
+            z = zipfile.ZipFile(os.path.join(CACHE, 'Unihan.zip'))
+            name = next(n for n in z.namelist() if n.endswith('Unihan_Variants.txt'))
+            m = {}
+            for line in z.read(name).decode('utf-8').split('\n'):
+                cols = line.split('\t')
+                if len(cols) < 3 or cols[1] != 'kTraditionalVariant':
+                    continue
+                simp = chr(int(cols[0][2:], 16))
+                for v in cols[2].split():
+                    if not v.startswith('U+'):
+                        continue
+                    tr = chr(int(v[2:], 16))
+                    if is_cjk(tr) and tr != simp and simp not in m:
+                        m[simp] = tr
+                        break
+            save_json(p, m)
+        _S2T = m
+    return _S2T
+
+def out_put(out, ch, item):
+    if 't' in item:
+        item['t'] = dzg_t2t(item['t'])
+    if 'p' in item:
+        item['p'] = dzg_t2t(item['p'])
+    out[ch].append(item)
+    added = [item]
+    tr = s2t_map().get(ch)
+    if tr and tr != ch:
+        cp = dict(item)
+        out[tr].append(cp)
+        added.append(cp)
+    return added
+
+_OC = None
+# orthodox forms OpenCC emits that differ from the GB standard traditional column
+_GB_NORM = str.maketrans('爲裡啓靑敎卽旣兪尙凖', '為裏啟青教即既俞尚準')
+
+def oc_s2t():
+    """OpenCC s2t phrase trie + character map (downloaded to scripts/cache/opencc)."""
+    global _OC
+    if _OC is None:
+        chars = {}
+        with open(os.path.join(CACHE, 'opencc', 'STCharacters.txt'), encoding='utf-8') as f:
+            for l in f:
+                if not l.strip() or l.startswith('#'):
+                    continue
+                k, v = l.rstrip('\n').split('\t')[:2]
+                chars[k] = v.split(' ')[0]
+        trie = {}
+        with open(os.path.join(CACHE, 'opencc', 'STPhrases.txt'), encoding='utf-8') as f:
+            for l in f:
+                if not l.strip() or l.startswith('#'):
+                    continue
+                k, v = l.rstrip('\n').split('\t')[:2]
+                d = trie
+                for c in k:
+                    d = d.setdefault(c, {})
+                d[''] = v.split(' ')[0]
+        _OC = (trie, chars)
+    return _OC
+
+def dzg_t2t(text):
+    if not text:
+        return text
+    trie, chars = oc_s2t()
+    out = []
+    i, n = 0, len(text)
+    while i < n:
+        d = trie
+        j = i
+        best = None
+        while j < n and text[j] in d:
+            d = d[text[j]]
+            j += 1
+            if '' in d:
+                best = (j, d[''])
+        if best and best[0] > i + 1:
+            out.append(best[1])
+            i = best[0]
+        else:
+            c = text[i]
+            out.append(chars.get(c, c))
+            i += 1
+    return ''.join(out).translate(_GB_NORM)
+
+DZG = os.path.join(CACHE, 'daizhige')
+PUA_RE = re.compile(r'[\ue000-\uf8ff]')
+BR_RE = re.compile(r'【([^】]*)】')
+CJK_LINE = re.compile(r'[\u3400-\u9fff]+')
+DZG_PLACE = set('防□〓')
+
+def dzg_read(name):
+    t = open(os.path.join(DZG, name + '.txt'), encoding='utf-8', errors='replace').read()
+    return PUA_RE.sub('〓', t)
+
+def dzg_body(t):
+    """Skip the 四庫 提要 block; the body starts at the second 钦定四库全书."""
+    i = t.find('钦定四库全书')
+    if i >= 0:
+        j = t.find('钦定四库全书', i + 1)
+        if j > i:
+            return t[j:]
+    return t
+
+DZG_FURNITURE = re.compile(
+    r'^(?:钦定四库全书|总纂官|总\s*校\s*官|撰[平上去入]'
+    r'|(?:类篇|集韵|龙龛手鉴|洪武正韵|古今韵会举要|五经文字|干禄字书)[卷巻]'
+    r'|[^\s]{1,4}部第(?:[一二三四五六七八九十]+)?'
+    r'|.{0,8}释行均.{0,8}'
+    r'|卷[一二三四五六七八九十]+$)')
+DZG_TONE = re.compile(r'^[平上去入]声[上下]?$')
+DZG_RHYME_NUM = re.compile(r'^[一二三四五六七八九十]{1,2}$')
+DZG_RHYME_LINE = re.compile(r'^[一二三四五六七八九十]{1,2}[^\s]{1,3}$')
+DZG_TAG = re.compile(r'^(?:俗|通|正|古|今|或作|二俗|三俗|二正|三正|二同|三同|二古|并|误|旧藏作)$')
+DZG_TAG_LEAD = re.compile(r'^(?:正|俗|通|今|古|或作|二俗|三俗)(?=[音作呼云説说曰])')
+DZG_COUNT_TAIL = re.compile(r'[一二三四]$')
+
+def dzg_note_clean(note, mode):
+    n = note.strip()
+    if mode in ('leipian', 'jijun'):
+        n = re.sub(r'(?:文[一二三四五六七八九十]+)?(?:重音[一二三四五六七八九十]+)?$', '', n)
+        if mode == 'jijun':
+            n = re.sub(r'^文[一二三四五六七八九十百]+', '', n)
+    elif mode == 'longkan':
+        n = DZG_TAG_LEAD.sub('', n)
+        if len(n) > 6:
+            n = DZG_COUNT_TAIL.sub('', n)
+    return n.strip()
+
+def parse_brackets(name, rhyme=None, tags=False, group=False, maxhead=4, lead_gloss=False):
+    """Generic 字頭【注】 dictionary parser (殆知閣 transcription).
+
+    rhyme: None | 'line' (一東 style lines) | 'bracket' (【東獨用】 style)
+    tags:  龍龕 variant-tag brackets like 【俗】【正】
+    group: note covers the whole run of variant glyphs (干祿/五經 style);
+           note text is stored as "組字｜注"
+    lead_gloss: 類篇 radical-head entries carry an inline Shuowen gloss
+           before the 【反切】 bracket (水準也…从水【式軌切文一】)
+    """
+    t = dzg_body(dzg_read(name))
+    out = defaultdict(list)
+    cur_tone = ''
+    cur_rh = ''
+    last = 0
+    n = 0
+    pend = []
+    for m in BR_RE.finditer(t):
+        run = t[last:m.start()]
+        note = m.group(1).strip()
+        last = m.end()
+        if re.fullmatch(r'[一二三四五六七八九十百千]+字', note):
+            continue
+        cand = []
+        skip_entry = False
+        prev_buti = False
+        for s in run.split('\n'):
+            s = re.sub(r'^[○·\u3000\s]+', '', s).strip('\u3000 ')
+            if not s:
+                continue
+            if prev_buti and re.fullmatch(r'[一二三四五六七八九十]+', s):
+                prev_buti = False
+                continue
+            prev_buti = bool(re.search(r'部第$', s))
+            if DZG_FURNITURE.match(s):
+                continue
+            if DZG_TONE.match(s):
+                cur_tone = s
+                cur_rh = ''
+                continue
+            if rhyme == 'line' and DZG_RHYME_LINE.match(s) and len(s) <= 4:
+                cur_rh = s
+                continue
+            if group and (re.fullmatch(r'[一二三四五六七八九十百千卅廿卌卄]+[^\s]{0,3}部', s)
+                          or s.startswith('凡')):
+                continue
+            cand.append(s)
+        if rhyme == 'bracket' and cand and DZG_RHYME_NUM.match(cand[-1]) \
+                and re.search(r'独用|与|通', note):
+            cur_rh = cand[-1] + '·' + note[0]
+            continue
+        if tags and DZG_TAG.match(note):
+            if cand:
+                tail = cand[-1]
+                mm = re.search(r'([\u3400-\u9fff]{1,%d})$' % maxhead, tail)
+                if mm and len(tail) <= maxhead + 2:
+                    pend = [(c, note) for c in mm.group(1)]
+            continue
+        if note and len(note) <= 6 and re.fullmatch(r'[俗通正古今并误或作作藏旧]+', note):
+            continue
+        lead = None
+        heads_s = ''
+        if cand:
+            tail = cand[-1]
+            if len(tail) > maxhead + 2:
+                if lead_gloss and CJK_LINE.fullmatch(tail) and len(tail) >= 4:
+                    lead = (tail[0], tail[1:])
+                else:
+                    skip_entry = True
+            else:
+                mm = re.search(r'([\u3400-\u9fff]{1,%d})$' % maxhead, tail)
+                if mm:
+                    heads_s = mm.group(1)
+        if skip_entry or not (heads_s or pend or lead):
+            pend = []
+            continue
+        clean = dzg_note_clean(note, name)
+        p = '·'.join(x for x in (cur_tone, cur_rh) if x)
+        if lead:
+            ch, gloss = lead
+            if clean and ch not in DZG_PLACE:
+                item = {'t': (gloss + ' ' + clean).strip()}
+                if p:
+                    item['p'] = p
+                out_put(out, ch, item)
+                n += 1
+            pend = []
+            continue
+        bad = '防' in heads_s and name in ('leipian', 'jijun')
+        if group and heads_s == '部':
+            bad = True
+        if group and clean.startswith('凡') and len(cand[-1]) > len(heads_s) \
+                and cand[-1][-len(heads_s) - 1] in '□〓':
+            bad = True
+        if clean and not bad:
+            chars = heads_s
+            if group and len(chars) > 1 and chars.endswith('部'):
+                chars = chars[:-1]
+            for ch, tg in pend + [(c, '') for c in chars]:
+                if ch in DZG_PLACE:
+                    continue
+                txt = clean
+                if group and heads_s:
+                    txt = heads_s + '｜' + clean
+                if tg:
+                    txt = f'（{tg}）{txt}'
+                item = {'t': txt}
+                if p:
+                    item['p'] = p
+                out_put(out, ch, item)
+                n += 1
+        pend = []
+    save_json(os.path.join(BUILD, name + '.json'), out, compact=True)
+    print(name, 'entries', n, 'chars', len(out))
+
+def parse_prose(name):
+    """Entry = short term line followed by prose paragraph (埤雅/爾雅翼)."""
+    t = dzg_body(dzg_read(name))
+    lines = []
+    for l in t.split('\n'):
+        s = re.sub(r'^[○·\u3000\s]+', '', l.strip('\u3000 \t'))
+        if s:
+            lines.append(s)
+    out = defaultdict(list)
+    cat = ''
+    yishi = False
+    head = None
+    buf = []
+    n = 0
+    CAT_RE = re.compile(r'^释[草木鸟兽虫鱼马天丘宫器乐亲]$')
+    def flush():
+        nonlocal head, buf, n
+        if head and buf:
+            txt = ''.join(buf)
+            for ch in head:
+                if is_cjk(ch) and ch not in DZG_PLACE:
+                    item = {'t': txt}
+                    if cat:
+                        item['p'] = cat
+                    out_put(out, ch, item)
+                    n += 1
+        head = None
+        buf = []
+    for i, s in enumerate(lines):
+        if s.startswith('钦定四库全书') or re.match(r'^(?:尔雅翼|埤雅)[卷巻]', s) \
+                or re.match(r'^卷[一二三四五六七八九十]+$', s):
+            flush()
+            yishi = False
+            mm = re.search(r'释[草木鸟兽虫鱼马天]$', s)
+            if mm:
+                cat = mm.group(0)
+            continue
+        if CAT_RE.match(s):
+            cat = s
+            continue
+        if s == '音释':
+            flush()
+            yishi = True
+            continue
+        if yishi:
+            continue
+        is_head = (len(s) <= 6 and CJK_LINE.fullmatch(s)
+                   and i + 1 < len(lines) and len(lines[i + 1]) >= 30
+                   and '【' not in lines[i + 1])
+        if is_head:
+            flush()
+            head = s
+            continue
+        if head is not None:
+            buf.append(s)
+    flush()
+    save_json(os.path.join(BUILD, name + '.json'), out, compact=True)
+    print(name, 'entries', n, 'chars', len(out))
+
+XC_HDR = re.compile(
+    r'^(?:说文解字通释|系传[一二三四五六七八九十]+(?:（[^）]*）)?|文林郎|朝散大夫'
+    r'|卷[第一二三四五六七八九十]+|[一二三四五六七八九十百千]+部.*|.{1,4}部'
+    r'|[一二三四五六七八九十百千]+文.*|(?:今|古|籀|奇|或)?文[一二三四五六七八九十百千].*)$')
+XC_DESC = re.compile(r'^(?:[上下左右][^，。]{0,7}[上下左右]|[上下左右]为)')
+
+def step_xichuan():
+    """說文解字繫傳 徐鍇 (殆知閣), per-entry lines."""
+    t = dzg_read('shuowen_xichuan')
+    lines = [l.strip('\u3000 \t') for l in t.split('\n')]
+    lines = [s for s in lines if s]
+    i0 = next((i for i, s in enumerate(lines) if s == '一部'), None)
+    if i0 is None:
+        i0 = 0
+    out = defaultdict(list)
+    cur = None
+    n = 0
+    for s in lines[i0:]:
+        if XC_HDR.match(s):
+            cur = None
+            continue
+        c0 = s[0]
+        if not is_cjk(c0):
+            if cur and c0 in '□(' and len(s) < 90:
+                for it in cur:
+                    it['t'] = (it['t'] + ' ' + dzg_t2t(s)).strip()
+            continue
+        if XC_DESC.match(s[:10]):
+            cur = None
+            continue
+        text = re.sub(r'^(?:[（(]小篆不出[）)])', '', s[1:]).strip()
+        if len(text) < 2:
+            continue
+        item = {'t': text}
+        cur = out_put(out, c0, item)
+        n += 1
+    save_json(os.path.join(BUILD, 'shuowen_xichuan.json'), out, compact=True)
+    print('xichuan entries', n, 'chars', len(out))
+
+def step_leipian():
+    parse_brackets('leipian', lead_gloss=True)
+
+def step_jijun():
+    parse_brackets('jijun')
+
+def step_longkan():
+    parse_brackets('longkan', tags=True)
+
+def step_hongwu():
+    parse_brackets('hongwu', rhyme='line')
+
+def step_yunhui():
+    parse_brackets('yunhui', rhyme='bracket')
+
+def step_wujing():
+    parse_brackets('wujing', group=True)
+
+def step_ganlu():
+    parse_brackets('ganlu', group=True)
+
+def step_piya():
+    parse_prose('piya')
+
+def step_eryayi():
+    parse_prose('erya_yi')
 
 # ---------------------------------------------------------------- download assets
 
@@ -1147,6 +1549,26 @@ SOURCES = [
      'license': 'PD original; zh.wikisource CC BY-SA', 'url': 'https://zh.wikisource.org/wiki/方言'},
     {'id': 'kangxi', 'zh': '《康熙字典》', 'en': 'Kangxi Dictionary',
      'license': 'PD original; 殆知閣 transcription', 'url': 'https://github.com/garychowcmu/daizhigev20'},
+    {'id': 'xichuan', 'zh': '《說文解字繫傳》徐鍇', 'en': 'Shuowen Jiezi Xichuan (Xu Kai)',
+     'license': 'PD original; 殆知閣 transcription', 'url': 'https://github.com/garychowcmu/daizhigev20'},
+    {'id': 'leipian', 'zh': '《類篇》司馬光等', 'en': 'Leipian (Sima Guang et al.)',
+     'license': 'PD original; 殆知閣 transcription', 'url': 'https://github.com/garychowcmu/daizhigev20'},
+    {'id': 'jijun', 'zh': '《集韻》丁度等', 'en': 'Jiyun (Ding Du et al.)',
+     'license': 'PD original; 殆知閣 transcription', 'url': 'https://github.com/garychowcmu/daizhigev20'},
+    {'id': 'longkan', 'zh': '《龍龕手鑑》行均', 'en': 'Longkan Shoujian (Xingjun)',
+     'license': 'PD original; 殆知閣 transcription', 'url': 'https://github.com/garychowcmu/daizhigev20'},
+    {'id': 'hongwu', 'zh': '《洪武正韻》樂韶鳳等', 'en': 'Hongwu Zhengyun',
+     'license': 'PD original; 殆知閣 transcription', 'url': 'https://github.com/garychowcmu/daizhigev20'},
+    {'id': 'yunhui', 'zh': '《古今韻會舉要》熊忠', 'en': 'Gujin Yunhui Juyao (Xiong Zhong)',
+     'license': 'PD original; 殆知閣 transcription', 'url': 'https://github.com/garychowcmu/daizhigev20'},
+    {'id': 'wujing', 'zh': '《五經文字》張參', 'en': 'Wujing Wenzi (Zhang Can)',
+     'license': 'PD original; 殆知閣 transcription', 'url': 'https://github.com/garychowcmu/daizhigev20'},
+    {'id': 'ganlu', 'zh': '《干祿字書》顏元孫', 'en': 'Ganlu Zishu (Yan Yuansun)',
+     'license': 'PD original; 殆知閣 transcription', 'url': 'https://github.com/garychowcmu/daizhigev20'},
+    {'id': 'piya', 'zh': '《埤雅》陸佃', 'en': 'Piya (Lu Dian)',
+     'license': 'PD original; 殆知閣 transcription', 'url': 'https://github.com/garychowcmu/daizhigev20'},
+    {'id': 'eryayi', 'zh': '《爾雅翼》羅願', 'en': 'Erya Yi (Luo Yuan)',
+     'license': 'PD original; 殆知閣 transcription', 'url': 'https://github.com/garychowcmu/daizhigev20'},
     {'id': 'acc', 'zh': '漢字字形演變圖（大篆／六書通）', 'en': 'Glyph evolution (ACC, Wikimedia Commons)',
      'license': 'Public domain', 'url': 'https://commons.wikimedia.org/wiki/Commons:Ancient_Chinese_characters_project'},
     {'id': 'hanziglyphs', 'zh': '歷代字形庫（甲骨／金文／楚簡／秦簡／篆／隸／楷）', 'en': 'Historical glyph layers (hanzi-glyphs)',
@@ -1168,7 +1590,7 @@ def wnorm(t):
     if '&lt;' in t or '&gt;' in t or '&amp;' in t:
         t = t.replace('&lt;', '<').replace('&gt;', '>').replace('&amp;', '&')
     t = KX_PAIR.sub(r'⿰\1\2', t)
-    return t
+    return t.translate(_GB_NORM)
 
 def fix_dict_entry(r):
     if 't' in r:
@@ -1177,6 +1599,15 @@ def fix_dict_entry(r):
         r['n'] = [wnorm(x) for x in r['n']] if isinstance(r['n'], list) else wnorm(r['n'])
     if 'fq' in r:
         r['fq'] = wnorm(r['fq'])
+
+def norm_deep(o):
+    if isinstance(o, str):
+        return o.translate(_GB_NORM)
+    if isinstance(o, list):
+        return [norm_deep(x) for x in o]
+    if isinstance(o, dict):
+        return {k: norm_deep(v) for k, v in o.items()}
+    return o
 
 def step_shard():
     import datetime
@@ -1191,14 +1622,23 @@ def step_shard():
     fy = load_json(os.path.join(BUILD, 'fangyan.json')) or {}
     gya = load_json(os.path.join(BUILD, 'guangya.json')) or {}
     gl = load_json(os.path.join(BUILD, 'glyphs_local.json')) or {}
+    dz = {}
+    for key, fname, cap in (('xichuan', 'shuowen_xichuan', 2), ('leipian', 'leipian', 4),
+                            ('jijun', 'jijun', 4), ('longkan', 'longkan', 3),
+                            ('hongwu', 'hongwu', 3), ('yunhui', 'yunhui', 3),
+                            ('wujing', 'wujing', 3), ('ganlu', 'ganlu', 3),
+                            ('piya', 'piya', 3), ('eryayi', 'erya_yi', 3)):
+        dz[key] = (load_json(os.path.join(BUILD, fname + '.json')) or {}, cap)
 
     chars = set(swm) | set(swv) | set(yp) | set(gy) | set(kx) | set(ey) | set(sm) | set(fy) | set(gya) | set(gl)
+    for src, _cap in dz.values():
+        chars |= set(src)
     stats = defaultdict(int)
     pages = defaultdict(dict)
     for ch in chars:
         e = {}
         if ch in swm:
-            e['sw'] = swm[ch]
+            e['sw'] = norm_deep(swm[ch])
             stats['sw'] += 1
             seal = e['sw'].get('seal') or ''
             if len(seal) == 1:
@@ -1206,7 +1646,7 @@ def step_shard():
                 if os.path.exists(os.path.join(SEAL_DIR, hx + '.png')):
                     e['sw']['sealimg'] = hx
         elif ch in swv:
-            e['swv'] = dict(swv[ch])
+            e['swv'] = norm_deep(dict(swv[ch]))
             stats['swv'] += 1
             seal = e['swv'].get('seal') or ''
             if len(seal) == 1:
@@ -1266,6 +1706,21 @@ def step_shard():
                 for r in src[ch]:
                     r = dict(r)
                     fix_dict_entry(r)
+                    lst.append(r)
+                lst, more = trim(lst, cap)
+                d[key] = {'l': lst, 'more': more}
+                stats[key] += 1
+        for key, (src, cap) in dz.items():
+            if ch in src:
+                seen = set()
+                lst = []
+                for r in src[ch]:
+                    r = dict(r)
+                    fix_dict_entry(r)
+                    t = r.get('t') or ''
+                    if t in seen:
+                        continue
+                    seen.add(t)
                     lst.append(r)
                 lst, more = trim(lst, cap)
                 d[key] = {'l': lst, 'more': more}
