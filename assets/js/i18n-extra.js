@@ -1,7 +1,7 @@
 /* Korean and Vietnamese interface dictionaries. */
 
 export const ko = {
-  'nav.home': '홈', 'nav.search': '한자 검색', 'nav.build': '동적 조자', 'nav.stroke': '필획 조자',
+  'nav.home': '홈', 'nav.search': '한자 검색', 'nav.jinwen': '금문 자형', 'nav.build': '동적 조자', 'nav.stroke': '필획 조자',
   'nav.draw': '자유 그리기', 'nav.handwrite': '필기 입력', 'nav.image': '이미지 인식', 'nav.compare': '자형 비교',
   'nav.library': '자형 보관함', 'nav.guide': '사용 설명', 'nav.about': '데이터·라이선스', 'nav.skip': '본문으로 이동',
   'nav.menu': '메뉴', 'nav.language': '언어',
@@ -190,7 +190,7 @@ export const ko = {
 };
 
 export const vi = {
-  'nav.home': 'Trang chủ', 'nav.search': 'Tra chữ Hán', 'nav.build': 'Ghép chữ động', 'nav.stroke': 'Viết từng nét',
+  'nav.home': 'Trang chủ', 'nav.search': 'Tra chữ Hán', 'nav.jinwen': 'Kim văn', 'nav.build': 'Ghép chữ động', 'nav.stroke': 'Viết từng nét',
   'nav.draw': 'Vẽ tự do', 'nav.handwrite': 'Viết tay', 'nav.image': 'Nhận dạng ảnh', 'nav.compare': 'So sánh tự hình',
   'nav.library': 'Thư viện tự hình', 'nav.guide': 'Hướng dẫn', 'nav.about': 'Dữ liệu & giấy phép', 'nav.skip': 'Chuyển tới nội dung',
   'nav.menu': 'Trình đơn', 'nav.language': 'Ngôn ngữ',

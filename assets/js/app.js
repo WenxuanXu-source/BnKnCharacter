@@ -11,6 +11,7 @@ import { HELP, ABOUT_EXTRA } from './helpContent.js';
 const NAV = [
   { key: 'studio', path: '', hash: '#/' },
   { key: 'search', path: 'search', hash: '#/search' },
+  { key: 'jinwen', path: 'jinwen', hash: '#/jinwen' },
   { key: 'image', path: 'image', hash: '#/image' },
   { key: 'compare', path: 'compare', hash: '#/compare' },
   { key: 'library', path: 'library', hash: '#/library' },
@@ -58,6 +59,7 @@ function routeTitle(path) {
   const map = {
     '': 'studio.title', search: 'nav.search', char: 'char.title', build: 'studio.title', stroke: 'studio.title',
     draw: 'studio.title', handwrite: 'studio.title', image: 'image.title', compare: 'compare.title',
+    jinwen: 'nav.jinwen',
     library: 'library.title', help: 'help.title', about: 'about.title'
   };
   return t(map[path] || 'nav.studio');
@@ -736,6 +738,11 @@ async function renderRoute() {
     else if (path === 'char') await renderChar(main, sub || params.get('cp'));
     else if (path === 'help') await renderHelp(main);
     else if (path === 'about') await renderAbout(main);
+    else if (path === 'jinwen') {
+      const mount = await import('./jinwen.js').then((m) => m.mount);
+      if (token !== renderToken) return;
+      cleanup = await mount(main, params, sub) || null;
+    }
     else if (STUDIO_ALIASES[path]) {
       const q = new URLSearchParams(params);
       q.set('mode', STUDIO_ALIASES[path]);

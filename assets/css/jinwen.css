@@ -1,0 +1,54 @@
+/* 金文庫 — ZKing 隸定金文字形檢索（characters.wenxuanxu.uk） */
+@font-face {
+  font-family: "ZKing1";
+  src: url("../fonts/zking-t1.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+AC00-D7AF, U+E000-F8FF, U+A960-A97F;
+}
+@font-face {
+  font-family: "ZKing2";
+  src: url("../fonts/zking-t2.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+AC00-D7AF, U+E000-F8FF, U+A960-A97F;
+}
+.zg { font-family: "ZKing1", "ZKing2", var(--font-cjk); }
+
+.jw-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 22px 0 8px; }
+.jw-field { flex: 1 1 320px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); padding: 0 12px; }
+.jw-field svg { width: 16px; height: 16px; color: var(--faint); flex: none; }
+.jw-field input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--text); font: 15px/1.4 var(--font-ui); padding: 11px 0; }
+.jw-field input::placeholder { color: var(--faint); }
+.jw-code-box { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); padding: 0 12px; }
+.jw-code-box span { font: 10px/1 var(--font-mono); letter-spacing: .2em; color: var(--faint); }
+.jw-code-box input { width: 130px; border: 0; outline: 0; background: transparent; color: var(--gold); font: 13px/1 var(--font-mono); padding: 11px 0; letter-spacing: .06em; }
+.jw-hint { font-size: 12px; color: var(--faint); margin: 4px 0 18px; line-height: 1.8; }
+.jw-hint b { color: var(--muted); font-weight: 500; }
+
+.jw-detail { border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); padding: 26px 28px; margin: 18px 0 26px; display: grid; grid-template-columns: 150px 1fr; gap: 28px; align-items: center; }
+.jw-detail-glyph { font-size: 108px; line-height: 1; text-align: center; color: var(--gold); user-select: all; }
+.jw-detail h2 { font: 500 20px/1.4 var(--font-cjk); letter-spacing: .06em; margin-bottom: 6px; }
+.jw-detail .jw-py { font: italic 16px/1.5 var(--font-body); color: var(--text); }
+.jw-detail .jw-gl { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.jw-detail .jw-gl b { color: var(--gold); font-weight: 400; font-family: "ZKing1", var(--font-cjk); }
+.jw-detail .jw-meta { font: 11px/1.9 var(--font-mono); color: var(--faint); margin-top: 8px; letter-spacing: .04em; }
+.jw-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.jw-actions .btn { text-decoration: none; }
+.jw-codechip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 7px 12px; font: 12.5px/1 var(--font-mono); color: var(--gold); background: var(--gold-soft); cursor: pointer; }
+.jw-codechip:hover { border-color: var(--gold); }
+
+.jw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 8px; }
+.jw-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 4px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-soft); cursor: pointer; transition: border-color .15s, background .15s; }
+.jw-cell:hover { border-color: var(--gold); background: var(--gold-soft); }
+.jw-cell .g { font-size: 34px; line-height: 1.1; color: var(--text); font-family: "ZKing1", "ZKing2", var(--font-cjk); }
+.jw-cell .m { font: 9.5px/1.3 var(--font-mono); color: var(--faint); letter-spacing: .02em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jw-cell .m.gl { color: var(--gold); opacity: .85; }
+.jw-more { display: block; margin: 22px auto 0; }
+.jw-count { font: 11px/1 var(--font-mono); letter-spacing: .14em; color: var(--faint); margin-top: 6px; }
+.jw-empty { padding: 50px 0; text-align: center; color: var(--faint); font-size: 13px; }
+
+@media (max-width: 640px) {
+  .jw-detail { grid-template-columns: 1fr; text-align: center; padding: 20px 16px; }
+  .jw-actions { justify-content: center; }
+  .jw-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+  .jw-cell .g { font-size: 28px; }
+}

@@ -16,7 +16,7 @@ let locale = (() => {
 })();
 
 const zh = {
-  'nav.home': '首頁', 'nav.search': '漢字檢索', 'nav.build': '動態組字', 'nav.stroke': '逐筆造字',
+  'nav.home': '首頁', 'nav.search': '漢字檢索', 'nav.jinwen': '金文庫', 'nav.build': '動態組字', 'nav.stroke': '逐筆造字',
   'nav.draw': '自由繪製', 'nav.handwrite': '手寫輸入', 'nav.image': '圖片識別', 'nav.compare': '字形比較',
   'nav.library': '字形庫', 'nav.guide': '使用說明', 'nav.about': '資料與授權', 'nav.skip': '跳至主要內容',
   'nav.menu': '選單', 'nav.language': '語言',
@@ -208,7 +208,7 @@ const zh = {
 };
 
 const en = {
-  'nav.home': 'Home', 'nav.search': 'Character Search', 'nav.build': 'Character Builder', 'nav.stroke': 'Stroke Construction',
+  'nav.home': 'Home', 'nav.search': 'Character Search', 'nav.jinwen': 'Bronze Glyphs', 'nav.build': 'Character Builder', 'nav.stroke': 'Stroke Construction',
   'nav.draw': 'Free Drawing', 'nav.handwrite': 'Handwriting', 'nav.image': 'Image Recognition', 'nav.compare': 'Glyph Comparison',
   'nav.library': 'Glyph Library', 'nav.guide': 'Guide', 'nav.about': 'Data & Licences', 'nav.skip': 'Skip to main content',
   'nav.menu': 'Menu', 'nav.language': 'Language',
@@ -400,7 +400,7 @@ const en = {
 };
 
 const ja = {
-  'nav.home': 'ホーム', 'nav.search': '漢字検索', 'nav.build': '動的組字', 'nav.stroke': '一画ずつ造字',
+  'nav.home': 'ホーム', 'nav.search': '漢字検索', 'nav.jinwen': '金文庫', 'nav.build': '動的組字', 'nav.stroke': '一画ずつ造字',
   'nav.draw': '自由描画', 'nav.handwrite': '手書き入力', 'nav.image': '画像認識', 'nav.compare': '字形比較',
   'nav.library': '字形ライブラリ', 'nav.guide': '使い方', 'nav.about': 'データとライセンス', 'nav.skip': '本文へ移動',
   'nav.menu': 'メニュー', 'nav.language': '言語',
