@@ -5,3 +5,4 @@ tests/*.png
 tests/edge-cdp/
 node_modules/
 .DS_Store
+.scratch/

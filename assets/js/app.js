@@ -11,6 +11,7 @@ import { HELP, ABOUT_EXTRA } from './helpContent.js';
 const NAV = [
   { key: 'studio', path: '', hash: '#/' },
   { key: 'search', path: 'search', hash: '#/search' },
+  { key: 'bang', path: 'bang', hash: '#/bang' },
   { key: 'jinwen', path: 'jinwen', hash: '#/jinwen' },
   { key: 'image', path: 'image', hash: '#/image' },
   { key: 'compare', path: 'compare', hash: '#/compare' },
@@ -59,6 +60,7 @@ function routeTitle(path) {
   const map = {
     '': 'studio.title', search: 'nav.search', char: 'char.title', build: 'studio.title', stroke: 'studio.title',
     draw: 'studio.title', handwrite: 'studio.title', image: 'image.title', compare: 'compare.title',
+    bang: 'nav.bang',
     jinwen: 'nav.jinwen',
     library: 'library.title', help: 'help.title', about: 'about.title'
   };
@@ -706,6 +708,7 @@ async function renderAbout(main) {
 
 /* ---------------------------------------------------------------- router */
 const LAZY = {
+  bang: () => import('./bang.js').then((m) => m.mount),
   image: () => import('./ocr.js').then((m) => m.mount),
   compare: () => import('./compare.js').then((m) => m.mount),
   library: () => import('./library.js').then((m) => m.mount)

@@ -40,7 +40,7 @@ assert.ok(readings['6728'].k?.length);
 
 assert.ok(Object.keys(ko).length > 400, 'Korean dictionary should be complete');
 assert.ok(Object.keys(vi).length > 400, 'Vietnamese dictionary should be complete');
-for (const key of ['nav.studio', 'studio.title', 'similar.title', 'char.pinyin', 'export.sizeCheck', 'wd.title', 'wd.kangxi']) {
+for (const key of ['nav.studio', 'nav.bang', 'studio.title', 'similar.title', 'char.pinyin', 'export.sizeCheck', 'wd.title', 'wd.kangxi']) {
   assert.ok(ko[key], 'Korean key missing: ' + key);
   assert.ok(vi[key], 'Vietnamese key missing: ' + key);
 }
@@ -54,6 +54,18 @@ assert.ok(components.common.includes('亻'));
 assert.ok(components.common.includes('氵'));
 assert.ok(components.rare.length > 100);
 assert.ok(components.strokes.length > 20);
+
+const bangLib = json('data/bang-components.json');
+assert.equal(bangLib.schema, 1);
+const bangKeys = Object.keys(bangLib.components);
+assert.equal(bangKeys.length, bangLib.total, 'bang total should count components');
+assert.ok(bangLib.total > 9000, 'component library should be exhaustive');
+assert.ok(bangLib.roots > 80000, 'roots should count decomposed source characters');
+assert.ok(bangKeys.every((k) => [...k].length === 1), 'bang components must be single characters');
+for (const [ch, v] of Object.entries(bangLib.components)) {
+  assert.ok(Array.isArray(v) && v.length === 2, `bad bang entry: ${ch}`);
+}
+assert.ok(bangLib.components['一'][0] > 40000, '一 should be the most frequent component');
 
 const coverage = json('data/font-coverage.json');
 function covers(font, cp) {
@@ -77,7 +89,7 @@ assert.ok(read('index.html').includes('character.wenxuanxu.uk'));
 assert.ok(read('assets/js/app.js').includes('Wenxuan Xu’s Character'));
 assert.ok(read('assets/js/app.js').includes('character.wenxuanxu.uk'));
 assert.ok(read('CNAME').trim() === 'character.wenxuanxu.uk');
-for (const f of ['assets/js/app.js', 'assets/js/studio.js', 'assets/js/strokeStudio.js', 'assets/js/glyphEditor.js', 'assets/js/outline.js', 'assets/js/i18n-extra.js', 'assets/css/styles.css', 'assets/css/studio.css', 'assets/vendor/hanzilookup.min.js', 'assets/vendor/mmah.json', 'data/meta.json', 'data/search.json', 'data/readings.json', 'data/font-coverage.json']) {
+for (const f of ['assets/js/app.js', 'assets/js/bang.js', 'assets/js/studio.js', 'assets/js/strokeStudio.js', 'assets/js/glyphEditor.js', 'assets/js/outline.js', 'assets/js/i18n-extra.js', 'assets/css/styles.css', 'assets/css/studio.css', 'assets/css/bang.css', 'assets/css/bang-fonts.css', 'assets/fonts/bang-a.woff2', 'assets/fonts/bang-b.woff2', 'assets/fonts/bang-c.woff2', 'assets/fonts/bang-d.woff2', 'assets/vendor/hanzilookup.min.js', 'assets/vendor/mmah.json', 'data/meta.json', 'data/search.json', 'data/readings.json', 'data/bang-components.json', 'data/font-coverage.json']) {
   assert.ok(fs.existsSync(path.join(root, f)), `missing ${f}`);
 }
 

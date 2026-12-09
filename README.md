@@ -18,6 +18,7 @@ No account, no server, no database, no tracking. Glyphs are processed in the vis
 | Character search | Character, code point, IDS, component (including nested components), radical, stroke count, Unicode block; similar-form suggestions |
 | Database | 102,999 CJK ideographs from Unicode 18.0.0 Unihan; 88,475 with IDS; 16,140 with variants |
 | Composition methods | Type a whole character, decompose it by IDS, or assemble regions; nested structures, all 16 IDS operators, a difficult-component palette and undo/redo |
+| Big Bang (大爆炸) | A chalkboard decomposition board: type a character and explode it radially into its IDS components; click any component to explode further down to the smallest parts, accumulating a persistent 漢字部件庫 (9,631 components). Hover, focus or long-press a glyph to copy it or jump to its entry page when the character is in the index |
 | Stroke mode | Recognises stroke type from ink; regenerates parametric strokes in the selected font; place printed strokes from a 19-type library; per-stroke move/rotate/scale/width/type/delete; changing font or weight redraws existing strokes |
 | Freehand mode | Ribbon strokes drawn in the same grid, editable together with printed strokes; true vector output |
 | Fonts | SimHei, SimSun, KaiTi, FangSong, PMingLiU; Regular/Bold; installed detection by family probe (works even if `local()` is blocked); coverage uses exact cmap, the reference table, or an ink probe |
@@ -44,6 +45,11 @@ assets/css/styles.css       brand-derived design system, light/dark tokens, resp
 assets/js/app.js            boot, hash router, search, character detail, help, about
 assets/js/studio.js         home studio: region grid, shapes, palette, result, similar forms
 assets/js/strokeStudio.js   stroke-by-stroke and handwriting pads inside the studio
+assets/js/bang.js           Big Bang decomposition board: radial explosion, node tools, component library
+assets/css/bang.css         blackboard/wood theme, chalk nodes, node tools overlay
+assets/css/bang-fonts.css   generated @font-face blocks for the four supplement shards
+assets/fonts/bang-*.woff2   subset webfonts (Plangothic + Noto Serif SC) covering every board glyph
+data/bang-components.json   aggregated component library: frequency and decomposability per component
 assets/js/glyphEditor.js    outline-level editor for the composed result
 assets/js/outline.js        alpha-mask tracing, contour orientation, bitmap utilities
 assets/css/studio.css       studio, editor and size-check styles
@@ -107,6 +113,8 @@ Generated from the latest UCD at build time (currently **Unicode 18.0.0**, built
 | [Daizhige 殆知閣](https://github.com/garychowcmu/daizhigev20) | 康熙字典, 說文解字繫傳, 類篇, 集韻, 龍龕手鑑, 洪武正韻, 古今韻會舉要, 五經文字, 干祿字書, 埤雅, 爾雅翼 transcriptions | PD originals, transcription as published |
 | [hanzi-glyphs](https://github.com/zhouyongh/hanzi-glyphs) | oracle-bone, bronze, seal, clerical, Chu, Qin-slip, transmitted-ancient, regular glyph SVG layers | CC0-1.0 / CC BY 4.0 / OFL (per layer) |
 | [Wikimedia Commons: Ancient Chinese characters project](https://commons.wikimedia.org/wiki/Commons:Ancient_Chinese_characters_project) | 大篆 (large seal) and 六書通 supplemental glyph SVG drawings | Public domain |
+| [Plangothic](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project) | glyph supplement for the Big Bang board’s Ext B–H webfont shards | MIT |
+| [Noto Serif SC](https://github.com/notofonts/noto-cjk) | base glyphs for the board’s URO/radical/kana/stroke shards | OFL-1.1 |
 
 The character counts, block ranges, radical lists and IDS counts in the interface are read from `data/meta.json`; ranges are **not hard-coded** in the UI.
 
@@ -116,6 +124,13 @@ The character counts, block ranges, radical lists and IDS counts in the interfac
 bash scripts/fetch-data.sh       # Downloads UCD + Unihan + cjkvi-ids into scripts/cache
 node scripts/build-data.mjs      # Writes data/search.json, variants, radicals, components, meta
 python scripts/build-readings.py # Writes data/readings.json (pinyin, zhuyin, Hangul, Vietnamese)
+```
+
+### Regenerating the Big Bang component library and webfonts
+
+```bash
+python scripts/build_bang.py        # data/bang-components.json (reads data/search.json)
+python scripts/build_bang_fonts.py  # assets/fonts/bang-*.woff2 + assets/css/bang-fonts.css
 ```
 
 ### Regenerating the lexical data (字源與訓詁)
@@ -314,7 +329,8 @@ Run the data-integrity test with `node tests/data.test.mjs` (or `npm test`). Reb
 - Handwriting covers ~9,500 characters; others must be constructed.
 - OCR accuracy varies; first use requires network access.
 - Public glyphs depend on manual GitHub review.
-- No font files are bundled, so results depend on the user’s installed fonts.
+- No system font files are bundled, so studio results depend on the user’s installed fonts.
+- The Big Bang board does bundle small subset webfonts (`assets/fonts/bang-*.woff2`, Plangothic MIT + Noto Serif SC OFL, see `assets/fonts/NOTICE.txt`) so decomposed parts render everywhere; a few newest-block code points (e.g. Unicode 17 Ext J) have no published glyph yet and may still show tofu.
 
 ---
 
@@ -336,5 +352,6 @@ compatible with the GPL-licensed CHISE-derived IDS data and HanziLookupJS.
 - HanziLookupJS and `orig.json`: GPL-3.0; `mmah.json`: Arphic Public Licence. Full text is in `assets/vendor/HanziLookupJS-LICENSE-GPL-3.0.txt`.
 - Tesseract.js: Apache-2.0; tessdata_fast models: Apache-2.0.
 - Fonts: not distributed. SimHei, SimSun, KaiTi, FangSong and PMingLiU remain the property of their licensors and are used only through the visitor’s local installation.
+- Big Bang webfonts: subset of Plangothic (MIT) and Noto Serif SC (SIL OFL 1.1); full licence texts in `assets/fonts/NOTICE.txt`.
 
 © 2026 Wenxuan Xu · character.wenxuanxu.uk
