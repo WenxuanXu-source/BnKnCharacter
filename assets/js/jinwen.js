@@ -1,6 +1,7 @@
 /* 金文庫 — 隸定金文生僻字檢索（ZKing 字庫），字形碼 zw- 與 bi.wenxuanxu.uk 互通 */
 import { $, el, esc, toast, copyText, formatNumber } from './util.js';
 import { t } from './i18n.js';
+import { BRONZE_PRESETS, BRONZE_BY_KEY, BRONZE_BY_CP, BRONZE_FONT_LABEL, bronzeGlyph } from './bronzePresets.js';
 
 const BI = 'https://bi.wenxuanxu.uk';
 let DATA = null;
@@ -12,7 +13,7 @@ function ensureCss() {
   injected = true;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = 'assets/css/jinwen.css?v=20261208a';
+  link.href = 'assets/css/jinwen.css?v=20261209a';
   document.head.append(link);
 }
 
@@ -50,6 +51,14 @@ export async function mount(main, params, sub) {
           <div class="jw-code-box"><span>CODE</span><input id="jwcode" placeholder="zw-b0fb" spellcheck="false"></div>
         </div>
         <p class="jw-hint">貼入 <b>zw-＋十六進制碼位</b> 即定位該字；在銘文網站所見鎏金色生僻字，其碼亦可在此查得。組字、近形檢索請用 <a href="#/search">漢字檢索</a> 與 <a href="#/">動態組字</a>。</p>
+        <section class="bw-hero" aria-label="四體拼合微調">
+          <div class="bw-hero-head">
+            <div class="eyebrow">四體拼合 · ZKing 隸定</div>
+            <h2>生僻字四體拼合稿</h2>
+            <p>以四體字庫的部件整字拼合成稿（楷體・細明體・仿宋・黑體），與造字工作台同一編輯器，可就地微調筆畫並導出 PNG／SVG。</p>
+          </div>
+          <div class="bw-cards" id="jwCompose"></div>
+        </section>
         <div id="jwDetail"></div>
         <div class="jw-count" id="jwCount"></div>
         <div class="jw-grid" id="jwGrid"></div>
@@ -63,6 +72,39 @@ export async function mount(main, params, sub) {
   let limit = 240;
   let filtered = [];
   let byChar = new Map();
+  let workbench = null;
+
+  async function openCompose(key, fontId) {
+    if (!BRONZE_BY_KEY.has(key)) return;
+    try {
+      if (!workbench) {
+        const { createBronzeWorkbench } = await import('./bronzeWorkbench.js');
+        workbench = createBronzeWorkbench();
+      }
+      await workbench.open(key, fontId || 'kaiti');
+    } catch (err) {
+      console.error('compose workbench failed', err);
+      toast('拼合工作台未能啟動', 'error');
+    }
+  }
+
+  const composeEl = $('#jwCompose', main);
+  if (composeEl) {
+    const frag = document.createDocumentFragment();
+    for (const p of BRONZE_PRESETS) {
+      const b = el('button', { class: 'bw-card', type: 'button', title: `拼合微調 ${p.name}` });
+      b.innerHTML = `
+        <span class="zg">${esc(bronzeGlyph(p))}</span>
+        <span class="bw-card-copy">
+          <strong>${esc(p.name)}</strong><em>${esc(p.reading)}</em>
+          <small>zw-${p.key} · U+${p.cp.toString(16).toUpperCase()} · 楷明仿黑</small>
+        </span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20h4L20 8l-4-4L4 16v4Z"/></svg>`;
+      b.addEventListener('click', () => openCompose(p.key));
+      frag.append(b);
+    }
+    composeEl.append(frag);
+  }
 
   try {
     const j = await load();
@@ -140,6 +182,7 @@ export async function mount(main, params, sub) {
     const st = r[2] ? r[2].split(',').filter((x) => x && x !== 'zzzz') : [];
     const code = codeOf(r[0]);
     const hex = r[0].codePointAt(0).toString(16);
+    const preset = BRONZE_BY_CP.get(r[0].codePointAt(0));
     detailEl.innerHTML = `
       <div class="jw-detail">
         <div class="jw-detail-glyph zg">${esc(r[0])}</div>
@@ -149,6 +192,7 @@ export async function mount(main, params, sub) {
           ${gl.length ? `<div class="jw-gl">通作 <b>${gl.map(esc).join('、')}</b></div>` : ''}
           <div class="jw-meta">碼位 U+${hex.toUpperCase()} · 銘文網站出現 ${formatNumber(r[4] || 0)} 次${st.length ? ' · 筆畫碼 ' + esc(st.join('／')) : ''}</div>
           <div class="jw-actions">
+            ${preset ? `<button class="btn tiny primary" type="button" data-compose-detail="${preset.key}">拼合微調…</button>` : ''}
             <button class="jw-codechip" type="button" data-copy-code>${code}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="1"/><path d="M5 15V4h11"/></svg></button>
             <a class="btn tiny" href="${BI}/#/browse?q=${encodeURIComponent(code)}&mode=glyph" target="_blank" rel="noopener">檢索銘文</a>
             <a class="btn tiny" href="${BI}/#/browse?q=${encodeURIComponent(hex)}&mode=all" target="_blank" rel="noopener" title="不限字形碼">全文檢索…</a>
@@ -159,6 +203,9 @@ export async function mount(main, params, sub) {
     copyBtn?.addEventListener('click', async () => {
       const ok = await copyText(code);
       toast(ok ? `已複製 ${code}` : '複製失敗', ok ? 'success' : 'error');
+    });
+    detailEl.querySelector('[data-compose-detail]')?.addEventListener('click', (e) => {
+      openCompose(e.currentTarget.dataset.composeDetail);
     });
     if (scroll) detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -187,4 +234,11 @@ export async function mount(main, params, sub) {
     }
     if (ch) { qEl.value = codeOf(ch); apply(codeOf(ch)); showDetail(ch, false); }
   }
+  const compose = params.get('compose');
+  if (compose && BRONZE_BY_KEY.has(compose)) openCompose(compose, params.get('font'));
+
+  return () => {
+    try { workbench?.destroy(); } catch {}
+    workbench = null;
+  };
 }

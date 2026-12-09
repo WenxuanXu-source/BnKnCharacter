@@ -10,6 +10,7 @@
 import { el, uid } from './util.js';
 import { glyphOutlines, ensureOutlineFontAccess, traceAlphaMask, orientLoops, rdp, smoothen } from './outline.js';
 import { makeOutline } from './stroke.js';
+import { STROKE_LIB } from './strokeLib.js';
 import { t } from './i18n.js';
 import { CONFIG } from './config.js';
 
@@ -171,6 +172,7 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
   let drag = null;
   let marquee = null;
   let libraryOpen = false;
+  let libTab = 'param';
   let raf = 0;
   let destroyed = false;
   let parts = [];
@@ -204,7 +206,12 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
     </div>
     <div class="gz-library" data-library hidden>
       <div class="gz-lib-head"><span>${t('studio.strokeLibrary')}</span><span class="hint">${t('studio.libraryHint')}</span></div>
+      <div class="gz-lib-tabs">
+        <button type="button" data-libt="param" class="is-active">${t('studio.libParam')}</button>
+        <button type="button" data-libt="glyph">${t('studio.libGlyph')}</button>
+      </div>
       <div class="gz-lib-scroll" data-lib-scroll></div>
+      <div class="gz-lib-scroll gz-lib-glyph" data-lib-glyph hidden></div>
     </div>
     <div class="gz-parts" data-parts></div>
     <div class="gz-split" data-split-note></div>
@@ -521,6 +528,63 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
     return { cells, residue };
   }
 
+  /**
+   * 青銅範本部件的切線位置（佔槽位寬度的比例），與離線 compose3.py 同算法：
+   * cutGapLeft 在 42%–92% 範圍找最寬白縫取中點（刈 → 留左半）；
+   * trimRightPoke 找最右側強豎列，切去其右（舟 → 去橫畫右出頭）。
+   */
+  function profileFraction(kind, d, box) {
+    const RS = 0.5;
+    const side = Math.round(SIZE * RS);
+    const cv = document.createElement('canvas');
+    cv.width = side;
+    cv.height = side;
+    const c = cv.getContext('2d', { willReadFrequently: true });
+    c.setTransform(RS, 0, 0, RS, 0, 0);
+    c.fillStyle = '#000';
+    c.fill(new Path2D(d), 'nonzero');
+    const x0 = Math.max(0, Math.ceil(box.x * RS));
+    const x1 = Math.min(side - 1, Math.floor((box.x + box.w) * RS));
+    const y0 = Math.max(0, Math.ceil(box.y * RS));
+    const y1 = Math.min(side - 1, Math.floor((box.y + box.h) * RS));
+    if (x1 <= x0 || y1 <= y0) return null;
+    const w = x1 - x0 + 1;
+    const h = y1 - y0 + 1;
+    const data = c.getImageData(x0, y0, w, h).data;
+    const cs = new Float64Array(w);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) if (data[(y * w + x) * 4 + 3] > 127) cs[x]++;
+    }
+    if (kind === 'cutGapLeft') {
+      const blankThr = Math.max(1, Math.floor(h * 0.012));
+      const lo = Math.floor(w * 0.42);
+      const hi = Math.floor(w * 0.92);
+      let best = null;
+      let start = -1;
+      for (let x = lo; x <= hi; x++) {
+        const blank = cs[x] <= blankThr;
+        if (blank && start < 0) start = x;
+        if (start >= 0 && (!blank || x === hi)) {
+          const end = blank ? x : x - 1;
+          if (end - start + 1 >= 5 && (!best || end - start > best[1] - best[0])) best = [start, end];
+          start = -1;
+        }
+      }
+      const cut = best ? (best[0] + best[1]) / 2 : w * 0.66;
+      return cut / w;
+    }
+    if (kind === 'trimRightPoke') {
+      const thr = 0.2 * h;
+      let edge = -1;
+      for (let x = w - 1; x >= 0; x--) {
+        if (cs[x] >= thr) { edge = x; break; }
+      }
+      if (edge < 0 || edge >= w - 2) return null;
+      return (edge + 1) / w;
+    }
+    return null;
+  }
+
   async function extract(modelToUse) {
     await ensureOutlineFontAccess().catch(() => false);
     const runs = modelToUse.runs || [];
@@ -556,6 +620,37 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
       const glyphInk = mapBounds(emB, boxM);
       const boldWeight = isBold && font.source === 'glyf' ? 14 : 0;
       const data = strokeLists[li];
+
+      // 青銅範本修正（run.op）：在槽位字形上量列投影得切線，切去多餘部分，
+      // 再把保留部分重貼滿槽位 —— 幾何直接烘焙進輪廓與筆畫單元，導出無需額外裁剪。
+      let opD = null;
+      let opM = null;
+      let opCut = 0;
+      if (run.op) {
+        const frac = profileFraction(run.op, glyphD, box);
+        if (frac && frac > 0.08 && frac < 0.995) {
+          opCut = box.x + frac * box.w;
+          const line = { nx: 1, ny: 0, c: opCut };
+          const kept = [];
+          for (const loop of flattenPath(glyphD)) {
+            if (loop.length < 3) continue;
+            const side = boundsSide(loopsBounds([loop]), line);
+            if (side < 0) kept.push(loop);
+            else if (side === 0) kept.push(...clipLoopsFor(loop, line, true));
+          }
+          if (kept.length) {
+            const dKept = loopsToD(kept);
+            const kb = pathBounds(dKept);
+            if (kb.w > 2 && kb.h > 2) {
+              opM = [box.w / kb.w, 0, 0, box.h / kb.h, box.x - kb.x * (box.w / kb.w), box.y - kb.y * (box.h / kb.h)];
+              opD = transformD(dKept, opM);
+            }
+          }
+        }
+      }
+      const finalD = opD || glyphD;
+      const opPoint = opM ? (p) => ({ x: opM[0] * p.x + opM[4], y: opM[3] * p.y + opM[5] }) : null;
+
       let pieces = [];
       if (data?.medians?.length) {
         const frame = medianFrame(data.medians, glyphInk, data.strokes);
@@ -567,29 +662,32 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
             medEd = medEd.map((m) => m.map((p) => ({ x: 2 * mcx - p.x, y: flipY ? 2 * mcy - p.y : p.y })));
           }
           const { cells, residue } = buildCells(glyphD, medEd, boldWeight);
-          for (let k = 0; k < medEd.length; k++) {
-            const cell = cells[k];
-            if (!cell?.d) continue;
+          const addCell = (cell, centerline, extra = {}) => {
+            if (!cell?.d) return;
+            if (opM && cell.bounds.x >= opCut - 1.5) return; // 被切去的部件（如刂）
+            let clipD = cell.d;
+            let bounds = cell.bounds;
+            let cl = centerline;
+            if (opM) {
+              clipD = transformD(cell.d, opM);
+              bounds = pathBounds(clipD);
+              cl = centerline ? centerline.map(opPoint) : null;
+            }
             pieces.push({
-              id: uid('sk'), type: 'glyph', glyphD, clips: [cell.d], box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
+              id: uid('sk'), type: 'glyph', glyphD: finalD, clips: [clipD], box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
               weight: boldWeight, leaf: li, char: run.ch, group: uid('gs'),
-              centerline: medEd[k], width: 34, bounds: cell.bounds
+              centerline: cl, width: centerline ? 34 : 0, bounds, ...extra
             });
-          }
-          for (const cell of residue) {
-            pieces.push({
-              id: uid('sk'), type: 'glyph', glyphD, clips: [cell.d], box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
-              weight: boldWeight, leaf: li, char: run.ch, group: uid('gs'),
-              centerline: null, width: 0, bounds: cell.bounds, residual: true
-            });
-          }
+          };
+          for (let k = 0; k < medEd.length; k++) addCell(cells[k], medEd[k]);
+          for (const cell of residue) addCell(cell, null, { residual: true });
           if (pieces.length) usedMedian.add(li);
         }
       }
       if (!pieces.length) {
-        const b = pathBounds(glyphD);
+        const b = pathBounds(finalD);
         pieces.push({
-          id: uid('sk'), type: 'glyph', glyphD, clips: [], box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
+          id: uid('sk'), type: 'glyph', glyphD: finalD, clips: [], box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
           weight: boldWeight, leaf: li, char: run.ch, group: uid('gs'),
           centerline: null, width: 0, bounds: b
         });
@@ -658,11 +756,107 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
     }
   }
 
+  /* ------------------------------------------------ real-typeface strokes */
+  const glyphLibJobs = new Map();
+  let glyphLibToken = 0;
+
+  function glyphLibChar(ch) {
+    const key = styleId + '|' + ch;
+    if (glyphLibJobs.has(key)) return glyphLibJobs.get(key);
+    const job = (async () => {
+      const font = await glyphOutlines(styleId, ch).catch(() => null);
+      if (!font) return null;
+      const data = await loadStrokeData(ch);
+      if (!data?.medians?.length) return null;
+      const emB = boundsOfPaths(font.paths);
+      const m = [SIZE / emB.w, 0, 0, SIZE / emB.h, -emB.x * (SIZE / emB.w), -emB.y * (SIZE / emB.h)];
+      const glyphD = font.paths.map((d) => transformD(d, m)).join(' ');
+      const ink = mapBounds(emB, m);
+      const frame = medianFrame(data.medians, ink, data.strokes);
+      if (!frame) return null;
+      const { cells } = buildCells(glyphD, frame.list, 0);
+      return { glyphD, cells, medEd: frame.list };
+    })().catch(() => null);
+    glyphLibJobs.set(key, job);
+    return job;
+  }
+
+  function glyphThumb(item, k) {
+    const cell = item.cells[k];
+    const cv = document.createElement('canvas');
+    cv.width = 80;
+    cv.height = 80;
+    const c = cv.getContext('2d');
+    const s = 80 / SIZE;
+    c.setTransform(s, 0, 0, s, 0, 0);
+    c.clip(new Path2D(cell.d), 'nonzero');
+    c.fillStyle = '#f7f1e3';
+    c.fill(new Path2D(item.glyphD), 'nonzero');
+    return cv;
+  }
+
+  function buildGlyphLibrary() {
+    const box = host.querySelector('[data-lib-glyph]');
+    if (!box) return;
+    const token = ++glyphLibToken;
+    box.innerHTML = '';
+    const jobs = [];
+    for (const main of STROKE_LIB.mains) {
+      box.append(el('div', { class: 'gz-lib-sec', text: t('strokes.' + main) }));
+      for (const sub of STROKE_LIB.subs[main]) {
+        const row = el('div', { class: 'gz-lib-row' });
+        row.append(el('span', { class: 'gz-lib-name', text: t('libsub.' + sub) }));
+        const slots = [];
+        for (const [ch, k] of STROKE_LIB.examples[sub] || []) {
+          const btn = el('button', { class: 'gz-lib-btn', type: 'button', title: `${t('libsub.' + sub)} · ${ch}` });
+          btn.disabled = true;
+          row.append(btn);
+          slots.push({ ch, k, btn });
+        }
+        for (let i = slots.length; i < 5; i++) row.append(el('span', { class: 'gz-lib-slot' }));
+        box.append(row);
+        for (const sl of slots) jobs.push(sl);
+      }
+    }
+    let i = 0;
+    const pump = async () => {
+      if (token !== glyphLibToken) return;
+      const batch = jobs.slice(i, i + 2);
+      i += 2;
+      for (const sl of batch) {
+        const item = await glyphLibChar(sl.ch);
+        if (token !== glyphLibToken) return;
+        const cell = item?.cells?.[sl.k];
+        if (!cell?.d || !sl.btn.isConnected) continue;
+        sl.btn.disabled = false;
+        sl.btn.append(glyphThumb(item, sl.k));
+        sl.btn.addEventListener('click', () => {
+          snapshot();
+          const stroke = {
+            id: uid('sk'), type: 'glyph', glyphD: item.glyphD, clips: [cell.d],
+            box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0], weight: 0, leaf: -1,
+            char: sl.ch, group: uid('gs'), centerline: item.medEd[sl.k], width: 34,
+            bounds: cell.bounds
+          };
+          strokes.push(stroke);
+          setSelection([stroke.id]);
+        });
+      }
+      if (i < jobs.length) setTimeout(pump, 0);
+    };
+    pump();
+  }
+
   function syncLibrary() {
     const lib = host.querySelector('[data-library]');
     lib.hidden = !libraryOpen;
     host.querySelector('[data-elib]')?.classList.toggle('is-active', libraryOpen);
-    if (libraryOpen) buildLibrary();
+    if (!libraryOpen) return;
+    host.querySelectorAll('[data-libt]').forEach((b) => b.classList.toggle('is-active', b.dataset.libt === libTab));
+    host.querySelector('[data-lib-scroll]').hidden = libTab !== 'param';
+    host.querySelector('[data-lib-glyph]').hidden = libTab !== 'glyph';
+    if (libTab === 'param') buildLibrary();
+    else buildGlyphLibrary();
   }
 
   function updateSplitNote() {
@@ -1318,6 +1512,10 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
     libraryOpen = !libraryOpen;
     syncLibrary();
   });
+  host.querySelectorAll('[data-libt]').forEach((b) => b.addEventListener('click', () => {
+    libTab = b.dataset.libt;
+    syncLibrary();
+  }));
   host.querySelector('[data-addtype]').addEventListener('change', (e) => {
     addType = e.target.value;
     const s = selectedStrokes().find((x) => x.parametric);

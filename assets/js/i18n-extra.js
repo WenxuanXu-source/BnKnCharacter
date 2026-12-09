@@ -1,7 +1,7 @@
 /* Korean and Vietnamese interface dictionaries. */
 
 export const ko = {
-  'nav.home': '홈', 'nav.search': '한자 검색', 'nav.jinwen': '금문 자형', 'nav.build': '동적 조자', 'nav.stroke': '필획 조자',
+  'nav.home': '홈', 'nav.search': '한자 검색', 'nav.bang': '대폭발', 'nav.jinwen': '금문 자형', 'nav.build': '동적 조자', 'nav.stroke': '필획 조자',
   'nav.draw': '자유 그리기', 'nav.handwrite': '필기 입력', 'nav.image': '이미지 인식', 'nav.compare': '자형 비교',
   'nav.library': '자형 보관함', 'nav.guide': '사용 설명', 'nav.about': '데이터·라이선스', 'nav.skip': '본문으로 이동',
   'nav.menu': '메뉴', 'nav.language': '언어',
@@ -182,6 +182,17 @@ export const ko = {
   'strokes.henggou': '가로 갈고리', 'strokes.hengzhe': '가로 꺾기', 'strokes.shuzhe': '세로 꺾기', 'strokes.piezhe': '삐침 꺾기',
   'strokes.piedian': '삐침 점', 'strokes.hengpie': '가로 삐침', 'strokes.hengzhegou': '가로꺾기 갈고리',
   'strokes.shuxiegou': '비스듬 세로 갈고리', 'strokes.shuwangou': '세로굽이 갈고리', 'strokes.hook': '갈고리', 'strokes.complex': '복합 필획',
+  'strokes.gou': '갈고리',
+  'studio.libParam': '획 모양', 'studio.libGlyph': '글꼴 필획',
+  'libsub.h-chang': '긴 가로', 'libsub.h-zhong': '중간 가로', 'libsub.h-duan': '짧은 가로',
+  'libsub.v-chang': '긴 세로', 'libsub.v-duan': '짧은 세로',
+  'libsub.p-chang': '긴 왼삐침', 'libsub.p-duan': '짧은 왼삐침', 'libsub.p-shu': '세로 왼삐침', 'libsub.p-ping': '평 왼삐침',
+  'libsub.n-xie': '비스듬 오른삐침', 'libsub.n-ping': '평 오른삐침',
+  'libsub.d-ce': '옆점', 'libsub.d-chang': '긴 점', 'libsub.t-ti': '올림',
+  'libsub.z-hengzhe': '가로 꺾기', 'libsub.z-shuzhe': '세로 꺾기', 'libsub.z-shuti': '세로 올림',
+  'libsub.z-piezhe': '삐침 꺾기', 'libsub.z-hengpie': '가로 삐침', 'libsub.z-fuzhe': '겹꺾기',
+  'libsub.g-shugou': '세로 갈고리', 'libsub.g-hengzhegou': '가로꺾기 갈고리', 'libsub.g-shuwangou': '세로굽이 갈고리',
+  'libsub.g-xiegou': '비스듬 갈고리', 'libsub.g-wogou': '누운 갈고리', 'libsub.g-fuzhegou': '겹꺾기 갈고리', 'libsub.g-hengxiegou': '가로 비스듬 갈고리',
   'error.generic': '작업에 실패했습니다. 다시 시도하세요.', 'error.data': '한자 데이터를 불러오지 못했습니다. 연결을 확인하세요.',
   'error.fontCheck': '서체 검사 실패.', 'error.export': '자형 생성 실패.', 'error.png': 'PNG 내보내기 실패.',
   'error.svg': 'SVG 내보내기 실패.', 'error.ids': 'IDS 구조가 잘못되었습니다.', 'error.notGlyph': '사용할 수 있는 한자가 아닙니다.',
@@ -190,7 +201,7 @@ export const ko = {
 };
 
 export const vi = {
-  'nav.home': 'Trang chủ', 'nav.search': 'Tra chữ Hán', 'nav.jinwen': 'Kim văn', 'nav.build': 'Ghép chữ động', 'nav.stroke': 'Viết từng nét',
+  'nav.home': 'Trang chủ', 'nav.search': 'Tra chữ Hán', 'nav.bang': 'Vụ nổ lớn', 'nav.jinwen': 'Kim văn', 'nav.build': 'Ghép chữ động', 'nav.stroke': 'Viết từng nét',
   'nav.draw': 'Vẽ tự do', 'nav.handwrite': 'Viết tay', 'nav.image': 'Nhận dạng ảnh', 'nav.compare': 'So sánh tự hình',
   'nav.library': 'Thư viện tự hình', 'nav.guide': 'Hướng dẫn', 'nav.about': 'Dữ liệu & giấy phép', 'nav.skip': 'Chuyển tới nội dung',
   'nav.menu': 'Trình đơn', 'nav.language': 'Ngôn ngữ',
@@ -371,6 +382,17 @@ export const vi = {
   'strokes.henggou': 'Móc ngang', 'strokes.hengzhe': 'Ngang gãy', 'strokes.shuzhe': 'Sổ gãy', 'strokes.piezhe': 'Phiết gãy',
   'strokes.piedian': 'Phiết chấm', 'strokes.hengpie': 'Ngang phiết', 'strokes.hengzhegou': 'Ngang gãy móc',
   'strokes.shuxiegou': 'Sổ xiên móc', 'strokes.shuwangou': 'Sổ cong móc', 'strokes.hook': 'Móc', 'strokes.complex': 'Nét phức hợp',
+  'strokes.gou': 'Móc',
+  'studio.libParam': 'Nét mẫu', 'studio.libGlyph': 'Nét chữ',
+  'libsub.h-chang': 'Ngang dài', 'libsub.h-zhong': 'Ngang vừa', 'libsub.h-duan': 'Ngang ngắn',
+  'libsub.v-chang': 'Sổ dài', 'libsub.v-duan': 'Sổ ngắn',
+  'libsub.p-chang': 'Phiết dài', 'libsub.p-duan': 'Phiết ngắn', 'libsub.p-shu': 'Phiết sổ', 'libsub.p-ping': 'Phiết ngang',
+  'libsub.n-xie': 'Nại xiên', 'libsub.n-ping': 'Nại ngang',
+  'libsub.d-ce': 'Chấm bên', 'libsub.d-chang': 'Chấm dài', 'libsub.t-ti': 'Hất',
+  'libsub.z-hengzhe': 'Ngang gãy', 'libsub.z-shuzhe': 'Sổ gãy', 'libsub.z-shuti': 'Sổ hất',
+  'libsub.z-piezhe': 'Phiết gãy', 'libsub.z-hengpie': 'Ngang phiết', 'libsub.z-fuzhe': 'Gãy kép',
+  'libsub.g-shugou': 'Sổ móc', 'libsub.g-hengzhegou': 'Ngang-gãy móc', 'libsub.g-shuwangou': 'Sổ cong móc',
+  'libsub.g-xiegou': 'Móc xiên', 'libsub.g-wogou': 'Móc nằm', 'libsub.g-fuzhegou': 'Móc gãy kép', 'libsub.g-hengxiegou': 'Móc ngang-xiên',
   'error.generic': 'Thao tác thất bại, hãy thử lại.', 'error.data': 'Không tải được dữ liệu chữ Hán. Kiểm tra kết nối.',
   'error.fontCheck': 'Kiểm tra phông thất bại.', 'error.export': 'Tạo tự hình thất bại.', 'error.png': 'Xuất PNG thất bại.',
   'error.svg': 'Xuất SVG thất bại.', 'error.ids': 'Cấu trúc IDS không hợp lệ.', 'error.notGlyph': 'Đây không phải chữ Hán dùng được.',
