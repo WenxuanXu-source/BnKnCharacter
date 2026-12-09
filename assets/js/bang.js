@@ -68,13 +68,14 @@ const SLATE_HTML = `
           <span class="ghost">字</span>
           <p>輸入一個字 · 按下分解</p>
         </div>
-        <div class="bang-hintbar" aria-hidden="true">滾輪縮放 · 拖曳平移 · 雙擊回正 · 懸停/長按節點：複製、詞條</div>
+        <div class="bang-hintbar" aria-hidden="true">滾輪縮放 · 拖曳平移 · 雙擊回正 · 懸停/長按節點：複製、詞條、拼字</div>
         <div class="bang-zoom">
           <button type="button" data-zoom-out aria-label="縮小">−</button>
           <span data-bang-pct>100%</span>
           <button type="button" data-zoom-in aria-label="放大">＋</button>
         </div>
         <div class="bang-node-tools" data-node-tools hidden>
+          <button type="button" class="bang-tool" data-tool-compose>拼字</button>
           <button type="button" class="bang-tool" data-tool-copy>複製</button>
           <a class="bang-tool" data-tool-entry href="#" hidden>詞條 ↗</a>
         </div>
@@ -159,6 +160,7 @@ export async function mount(main, params) {
   const libFullEl = $('[data-bang-lib-full]');
   const libEmpty = $('[data-bang-lib-empty]');
   const toolsEl = $('[data-node-tools]');
+  const toolCompose = $('[data-tool-compose]');
   const toolCopy = $('[data-tool-copy]');
   const toolEntry = $('[data-tool-entry]');
 
@@ -176,6 +178,7 @@ export async function mount(main, params) {
   let toolsNode = null;
   let toolsPinned = false;
   let toolsHideTimer = 0;
+  let workbench = null;
 
   /* ---------------------------------------------------------------- nodes */
 
@@ -302,6 +305,7 @@ export async function mount(main, params) {
     else { toolEntry.hidden = true; toolEntry.removeAttribute('href'); }
     toolCopy.title = '複製 ' + n.ch;
     toolEntry.title = n.ch + ' · 詞條';
+    toolCompose.title = n.ch + ' · 拼字微調';
     toolsEl.hidden = false;
     positionTools();
   }
@@ -323,6 +327,26 @@ export async function mount(main, params) {
     }, 260);
   }
 
+  async function openCompose(ch) {
+    if (!ch) return;
+    try {
+      if (!workbench) {
+        const { createBronzeWorkbench } = await import('./bronzeWorkbench.js');
+        workbench = createBronzeWorkbench();
+      }
+      await workbench.openChar(ch);
+    } catch (err) {
+      console.error('compose workbench failed', err);
+      showToast('拼合工作台未能啟動');
+    }
+  }
+
+  toolCompose.addEventListener('click', () => {
+    if (!toolsNode) return;
+    const ch = toolsNode.ch;
+    hideTools();
+    openCompose(ch);
+  });
   toolCopy.addEventListener('click', async () => {
     if (!toolsNode) return;
     const ch = toolsNode.ch;
@@ -900,5 +924,7 @@ export async function mount(main, params) {
     clearTimeout(toolsHideTimer);
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('pointerdown', onDocDown);
+    try { workbench?.destroy(); } catch {}
+    workbench = null;
   };
 }

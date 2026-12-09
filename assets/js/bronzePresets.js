@@ -107,3 +107,15 @@ export function buildBronzeModel(key, fontId = 'kaiti') {
     leaves: [...new Set(runs.map((r) => r.ch))]
   };
 }
+
+/** 自由拼字底卷：單一起始部件按全格 em 出形，其餘部件由部件庫插入。 */
+export function buildPartModel(ch, fontId = 'kaiti') {
+  return {
+    kind: 'ids',
+    source: { kind: 'ids', ids: ch },
+    fontId,
+    bold: false,
+    runs: [{ ch, box: { x: 0, y: 0, w: 1, h: 1 }, transform: 'none', op: null }],
+    leaves: [ch]
+  };
+}

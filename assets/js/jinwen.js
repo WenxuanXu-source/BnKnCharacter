@@ -13,7 +13,7 @@ function ensureCss() {
   injected = true;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = 'assets/css/jinwen.css?v=20261209a';
+  link.href = 'assets/css/jinwen.css?v=20261209b';
   document.head.append(link);
 }
 

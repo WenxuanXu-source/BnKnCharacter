@@ -1665,6 +1665,28 @@ export async function mountResultEditor({ host, model, fontId, bold, onExit, onE
   return {
     destroy() { destroyed = true; document.removeEventListener('keydown', onKey); ro.disconnect(); if (raf) cancelAnimationFrame(raf); host.classList.remove('is-editing'); },
     getStrokes() { return serialize(); },
+    async insertGlyph(ch, fontId = null) {
+      const fid = fontId || styleId;
+      const font = await glyphOutlines(fid, ch, { bold: isBold }).catch(() => null);
+      if (!font?.paths?.length) return null;
+      const emB = boundsOfPaths(font.paths);
+      if (!(emB.w > 0.001 && emB.h > 0.001)) return null;
+      const k = Math.min((SIZE * 0.8) / emB.w, (SIZE * 0.8) / emB.h);
+      const m = [k, 0, 0, k, SIZE / 2 - k * (emB.x + emB.w / 2), SIZE / 2 - k * (emB.y + emB.h / 2)];
+      const glyphD = font.paths.map((d) => transformD(d, m)).join(' ');
+      const bounds = pathBounds(glyphD);
+      if (!(bounds.w > 0 && bounds.h > 0)) return null;
+      snapshot();
+      const st = {
+        id: uid('sk'), type: 'glyph', glyphD, clips: [], box: [1, 0, 0, 1, 0, 0], M: [1, 0, 0, 1, 0, 0],
+        weight: isBold && font.source === 'glyf' ? 14 : 0, leaf: null, char: ch, group: uid('gs'),
+        centerline: null, width: 0, bounds
+      };
+      strokes.push(st);
+      setSelection([st.id]);
+      schedule();
+      return { ch, font: fid, box: { x: bounds.x / SIZE, y: bounds.y / SIZE, w: bounds.w / SIZE, h: bounds.h / SIZE } };
+    },
     async setFont(id, b) {
       if (id === styleId && b === isBold) return;
       styleId = id;
