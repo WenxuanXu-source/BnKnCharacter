@@ -21,8 +21,18 @@ from fontTools.ttLib import TTFont, TTCollection
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONTS = os.path.join(os.environ.get('WINDIR', 'C:/Windows'), 'Fonts')
+TRAD = os.path.join(ROOT, 'scripts', 'component-trad.json')
 
 ORDER = ('kaiti', 'pmingliu', 'fangsong', 'simhei')
+
+
+def load_trad():
+    try:
+        with open(TRAD, encoding='utf-8') as f:
+            m = json.load(f)
+    except FileNotFoundError:
+        return {}
+    return {k: v for k, v in m.items() if len(k) == 1 and len(v) == 1}
 
 
 def cmap_of(name, ttc=None):
@@ -34,7 +44,14 @@ def cmap_of(name, ttc=None):
 
 def main():
     comp = json.load(open(os.path.join(ROOT, 'data', 'bang-components.json'), encoding='utf-8'))
-    parts = comp['components']
+    trad = load_trad()
+    parts = {}
+    for ch, meta in comp['components'].items():
+        t = trad.get(ch, ch)
+        if t in parts:
+            parts[t][0] += meta[0]
+        else:
+            parts[t] = list(meta)
 
     cmaps = {
         'kaiti': cmap_of('simkai.ttf'),

@@ -18,6 +18,30 @@ import unicodedata
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'data', 'search.json')
 OUT = os.path.join(ROOT, 'data', 'bang-components.json')
+TRAD = os.path.join(ROOT, 'scripts', 'component-trad.json')
+
+
+def load_trad():
+    # Curated simplified→Traditional map shared with build-data.mjs; the
+    # component library is presented in Traditional, decomposition keys are not.
+    try:
+        with open(TRAD, encoding='utf-8') as f:
+            m = json.load(f)
+    except FileNotFoundError:
+        return {}
+    return {k: v for k, v in m.items() if len(k) == 1 and len(v) == 1}
+
+
+def merge_trad(comps):
+    trad = load_trad()
+    merged = {}
+    for ch, meta in comps.items():
+        t = trad.get(ch, ch)
+        if t in merged:
+            merged[t][0] += meta[0]
+        else:
+            merged[t] = list(meta)
+    return merged
 OPS = set('⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽⿾⿿')
 ARITY = {op: (3 if op in '⿲⿳' else 1 if op in '⿾⿿' else 2) for op in OPS}
 SEP = '\x1f'
@@ -143,6 +167,7 @@ def main():
             t = None
         dec = 1 if (t is not None and not isinstance(t, str)) else 0
         comps[ch] = [n, dec]
+    comps = merge_trad(comps)
 
     out = {'schema': 1, 'roots': roots, 'total': len(comps), 'components': comps}
     with open(OUT, 'w', encoding='utf-8') as f:

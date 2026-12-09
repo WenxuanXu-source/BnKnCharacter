@@ -27,7 +27,7 @@ let PARTS_LOADING = null;
 function loadParts() {
   if (PARTS) return Promise.resolve(PARTS);
   if (!PARTS_LOADING) {
-    PARTS_LOADING = fetch(PARTS_URL).then((r) => {
+    PARTS_LOADING = fetch(PARTS_URL, { cache: 'no-cache' }).then((r) => {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     }).then((j) => {

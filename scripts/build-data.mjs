@@ -157,6 +157,11 @@ radicals.sort((a, b) => a.n - b.n);
 fs.writeFileSync(path.join(outDir, 'radicals.json'), JSON.stringify(radicals));
 
 /* ---------------------------------------------------------------- components */
+// Component palettes present Traditional forms only; the map is curated so that
+// chars which are already standard Traditional components (干里虫儿气…) stay put.
+const compTrad = JSON.parse(fs.readFileSync(path.join(here, 'component-trad.json'), 'utf8'));
+const trad = (c) => (Object.prototype.hasOwnProperty.call(compTrad, c) ? compTrad[c] : c);
+
 const curatedCommon = [
   '亻','氵','扌','忄','礻','衤','辶','艹','宀','冖','刂','阝','饣','釒','訁','糹',
   '攵','牜','犭','纟','钅','讠','衤','疒','虍','罒','皿','耂','老','臣','自','至',
@@ -187,10 +192,14 @@ for (const ids of idsMap.values()) {
 }
 const byFreq = [...freq.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c);
 const common = [];
-for (const c of curatedCommon) if (!common.includes(c)) common.push(c);
+for (const c of curatedCommon) {
+  const t = trad(c);
+  if (!common.includes(t)) common.push(t);
+}
 for (const c of byFreq) {
   if (common.length >= 560) break;
-  if (!common.includes(c)) common.push(c);
+  const t = trad(c);
+  if (!common.includes(t)) common.push(t);
 }
 const special = new Set();
 // Prefer the unified ideograph equivalent of each radical: the Kangxi Radicals
@@ -199,7 +208,10 @@ for (const r of radicals) {
   const ch = r.unified || r.glyph;
   if (ch) special.add(ch);
 }
-for (const c of byFreq.slice(560, 980)) if (!common.includes(c)) special.add(c);
+for (const c of byFreq.slice(560, 980)) {
+  const t = trad(c);
+  if (!common.includes(t)) special.add(t);
+}
 const rare = [...special].filter((c) => !common.includes(c));
 const strokeChars = [];
 for (const [cp, name] of [...radicalNames.entries()].sort((a, b) => a[0] - b[0])) {
