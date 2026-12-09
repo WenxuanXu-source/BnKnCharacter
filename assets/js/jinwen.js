@@ -1,7 +1,10 @@
 /* 金文庫 — 隸定金文生僻字檢索（ZKing 字庫），字形碼 zw- 與 bi.wenxuanxu.uk 互通 */
 import { $, el, esc, toast, copyText, formatNumber } from './util.js';
 import { t } from './i18n.js';
-import { BRONZE_PRESETS, BRONZE_BY_KEY, BRONZE_BY_CP, BRONZE_FONT_LABEL, bronzeGlyph } from './bronzePresets.js';
+import { BRONZE_PRESETS, BRONZE_BY_KEY, BRONZE_BY_CP, BRONZE_FONT_ORDER, BRONZE_FONT_LABEL, bronzeGlyph } from './bronzePresets.js';
+import { loadDrafts, draftFonts, buildDraftModel } from './bronzeDrafts.js';
+import { renderModelToCanvas } from './glyph.js';
+import { ensureWebFont } from './fonts.js';
 
 const BI = 'https://bi.wenxuanxu.uk';
 let DATA = null;
@@ -13,7 +16,7 @@ function ensureCss() {
   injected = true;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = 'assets/css/jinwen.css?v=20261209b';
+  link.href = 'assets/css/jinwen.css?v=20261209c';
   document.head.append(link);
 }
 
@@ -55,11 +58,16 @@ export async function mount(main, params, sub) {
           <div class="bw-hero-head">
             <div class="eyebrow">四體拼合 · ZKing 隸定</div>
             <h2>生僻字四體拼合稿</h2>
-            <p>以四體字庫的部件整字拼合成稿（楷體・細明體・仿宋・黑體），與造字工作台同一編輯器，可就地微調筆畫並導出 PNG／SVG。</p>
+            <p>以四體字庫的部件整字拼合成稿（楷體・細明體・仿宋・黑體），與造字工作台同一編輯器，可就地微調筆畫並導出 PNG／SVG。四範本為逐字校訂；全庫其餘生僻字依通用字結構自動起稿，可逐字微調。</p>
+            <p class="jw-draft-note" id="jwDraftNote" hidden></p>
           </div>
           <div class="bw-cards" id="jwCompose"></div>
         </section>
         <div id="jwDetail"></div>
+        <div class="jw-toolbar">
+          <button class="jw-chip" id="jwDraftChip" type="button" hidden>拼合初稿 <b id="jwDraftChipN"></b></button>
+          <span class="jw-toolbar-note" id="jwToolbarNote" hidden>初稿以通用字 IDS 推擬，與金文原形或有出入</span>
+        </div>
         <div class="jw-count" id="jwCount"></div>
         <div class="jw-grid" id="jwGrid"></div>
         <button class="btn jw-more" id="jwMore" hidden type="button">載入更多</button>
@@ -68,20 +76,37 @@ export async function mount(main, params, sub) {
   `;
   const qEl = $('#jwq', main), codeEl = $('#jwcode', main);
   const grid = $('#jwGrid', main), more = $('#jwMore', main), countEl = $('#jwCount', main), detailEl = $('#jwDetail', main);
+  const chipEl = $('#jwDraftChip', main), chipN = $('#jwDraftChipN', main), noteEl = $('#jwDraftNote', main), toolbarNote = $('#jwToolbarNote', main);
   let rows = [];
   let limit = 240;
   let filtered = [];
   let byChar = new Map();
   let workbench = null;
+  let DRAFTS = null;
+  let draftsOnly = false;
+  let detailSeq = 0;
+
+  async function ensureWorkbench() {
+    if (!workbench) {
+      const { createBronzeWorkbench } = await import('./bronzeWorkbench.js');
+      workbench = createBronzeWorkbench();
+    }
+    return workbench;
+  }
 
   async function openCompose(key, fontId) {
     if (!BRONZE_BY_KEY.has(key)) return;
     try {
-      if (!workbench) {
-        const { createBronzeWorkbench } = await import('./bronzeWorkbench.js');
-        workbench = createBronzeWorkbench();
-      }
-      await workbench.open(key, fontId || 'kaiti');
+      await (await ensureWorkbench()).open(key, fontId || 'kaiti');
+    } catch (err) {
+      console.error('compose workbench failed', err);
+      toast('拼合工作台未能啟動', 'error');
+    }
+  }
+
+  async function openCharCompose(ch) {
+    try {
+      await (await ensureWorkbench()).openChar(ch);
     } catch (err) {
       console.error('compose workbench failed', err);
       toast('拼合工作台未能啟動', 'error');
@@ -115,6 +140,20 @@ export async function mount(main, params, sub) {
     return;
   }
 
+  try {
+    DRAFTS = await loadDrafts();
+  } catch (err) {
+    console.warn('bronze drafts unavailable', err);
+  }
+  if (DRAFTS) {
+    const n = DRAFTS.byChar.size;
+    chipN.textContent = formatNumber(n);
+    chipEl.hidden = false;
+    toolbarNote.hidden = false;
+    noteEl.hidden = false;
+    noteEl.textContent = `全庫自動初稿 ${formatNumber(n)} 字；其餘 ${formatNumber(Math.max(0, DRAFTS.total - n))} 字無通用字推擬（或構件缺於四體），可在工作台自由拼字。`;
+  }
+
   function rowMeta(r) {
     if (r[3]) return { cls: 'm gl', txt: r[3].split(',').slice(0, 2).join('／') };
     if (r[1]) return { cls: 'm', txt: r[1].split(',')[0] };
@@ -122,10 +161,15 @@ export async function mount(main, params, sub) {
   }
   function cell(r) {
     const meta = rowMeta(r);
-    const b = el('button', { class: 'jw-cell', type: 'button', title: codeOf(r[0]) });
-    b.innerHTML = `<span class="g">${esc(r[0])}</span><span class="${meta.cls}">${esc(meta.txt)}</span>`;
+    const hasDraft = !!(DRAFTS && DRAFTS.byChar.has(r[0]));
+    const b = el('button', { class: 'jw-cell' + (hasDraft ? ' has-draft' : ''), type: 'button', title: codeOf(r[0]) + (hasDraft ? ' · 有拼合初稿' : '') });
+    b.innerHTML = `<span class="g">${esc(r[0])}</span><span class="${meta.cls}">${esc(meta.txt)}</span>${hasDraft ? '<span class="jw-dot" aria-hidden="true"></span>' : ''}`;
     b.addEventListener('click', () => showDetail(r[0], true));
     return b;
+  }
+  function draftFilter(list) {
+    if (!draftsOnly || !DRAFTS) return list;
+    return list.filter((r) => DRAFTS.byChar.has(r[0]));
   }
   function paint(append) {
     const n = Math.min(limit, filtered.length);
@@ -141,37 +185,38 @@ export async function mount(main, params, sub) {
   function apply(q) {
     q = (q || '').trim();
     limit = 240;
-    if (!q) { filtered = rows; paint(false); return; }
+    if (!q) { filtered = draftFilter(rows); paint(false); return; }
     const lq = q.toLowerCase();
     const m = /^zw-([0-9a-f]{2,6})$/i.exec(q);
     if (m) {
       const ch = String.fromCodePoint(parseInt(m[1], 16));
       showDetail(ch, false);
-      filtered = rows.filter((r) => r[0] === ch);
+      filtered = draftFilter(rows.filter((r) => r[0] === ch));
       paint(false);
       return;
     }
     if (q.length === 1 && isRare(q)) {
       showDetail(q, false);
-      filtered = rows.filter((r) => r[0] === q);
+      filtered = draftFilter(rows.filter((r) => r[0] === q));
       paint(false);
       return;
     }
     if (/^[0-9a-f]{4,5}$/i.test(lq)) {
-      filtered = rows.filter((r) => r[0].codePointAt(0).toString(16) === lq);
+      filtered = draftFilter(rows.filter((r) => r[0].codePointAt(0).toString(16) === lq));
       if (filtered.length) { showDetail(filtered[0][0], false); paint(false); return; }
     }
-    filtered = rows.filter((r) => {
+    filtered = draftFilter(rows.filter((r) => {
       const py = (r[1] || '').toLowerCase(), st = (r[2] || '').toLowerCase(), gl = r[3] || '';
       if (/^[a-z]{1,6}\+?$/.test(lq)) {
         return py.split(',').some((x) => x.startsWith(lq)) || st.split(',').some((x) => x.startsWith(lq));
       }
       if (gl && gl.indexOf(q) !== -1) return true;
       return py.split(',').some((x) => x.startsWith(lq)) || st.split(',').some((x) => x.startsWith(lq));
-    });
+    }));
     paint(false);
   }
   function showDetail(ch, scroll) {
+    const seq = ++detailSeq;
     const r = byChar.get(ch);
     if (!r) {
       detailEl.innerHTML = `<div class="jw-detail"><div class="jw-detail-glyph zg">${esc(ch)}</div><div><h2>字庫未收</h2><p class="jw-gl">此碼位不在 6,536 目金文隸定字內。若字形出自組字工作台，可先於 <a href="#/">動態組字</a> 檢視。」</p></div></div>`;
@@ -183,6 +228,29 @@ export async function mount(main, params, sub) {
     const code = codeOf(r[0]);
     const hex = r[0].codePointAt(0).toString(16);
     const preset = BRONZE_BY_CP.get(r[0].codePointAt(0));
+    const draft = !preset && DRAFTS ? DRAFTS.byChar.get(r[0]) || null : null;
+    let draftHtml = '';
+    if (!preset && DRAFTS) {
+      draftHtml = draft
+        ? `<div class="jw-draft" data-draft="${esc(draft.hex)}">
+            <div class="jw-draft-head">
+              <strong>四體拼合初稿</strong>
+              <span>通用字「${esc(draft.gl)}」推擬 <code>${esc(draft.ids)}</code></span>
+              <button class="btn tiny primary" type="button" data-compose-char>拼合微調…</button>
+            </div>
+            <div class="jw-draft-grid" data-draft-grid>
+              ${BRONZE_FONT_ORDER.map((f) => `<div class="jw-draft-cell" data-f="${f}"><div class="jw-draft-face"><span class="jw-draft-miss">…</span></div><span class="jw-draft-label">${BRONZE_FONT_LABEL[f]}</span></div>`).join('')}
+            </div>
+            <p class="jw-draft-note">初稿只擬槽位，與金文原形或有出入；可在工作台逐體微調後導出 PNG／SVG。</p>
+          </div>`
+        : `<div class="jw-draft is-none">
+            <div class="jw-draft-head">
+              <strong>拼合稿</strong>
+              <span>此字無通用字推擬（或構件缺於四體），暫無自動初稿。</span>
+              <button class="btn tiny" type="button" data-compose-char>自由拼字…</button>
+            </div>
+          </div>`;
+    }
     detailEl.innerHTML = `
       <div class="jw-detail">
         <div class="jw-detail-glyph zg">${esc(r[0])}</div>
@@ -198,6 +266,7 @@ export async function mount(main, params, sub) {
             <a class="btn tiny" href="${BI}/#/browse?q=${encodeURIComponent(hex)}&mode=all" target="_blank" rel="noopener" title="不限字形碼">全文檢索…</a>
           </div>
         </div>
+        ${draftHtml}
       </div>`;
     const copyBtn = detailEl.querySelector('[data-copy-code]');
     copyBtn?.addEventListener('click', async () => {
@@ -207,9 +276,47 @@ export async function mount(main, params, sub) {
     detailEl.querySelector('[data-compose-detail]')?.addEventListener('click', (e) => {
       openCompose(e.currentTarget.dataset.composeDetail);
     });
+    detailEl.querySelector('[data-compose-char]')?.addEventListener('click', () => {
+      openCharCompose(r[0]);
+    });
+    if (draft) paintDraftBlock(draft, seq);
     if (scroll) detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  async function paintDraftBlock(draft, seq) {
+    const grid = detailEl.querySelector('[data-draft-grid]');
+    if (!grid) return;
+    const covered = new Set(draftFonts(draft, DRAFTS.order));
+    for (const fid of BRONZE_FONT_ORDER) {
+      const face = grid.querySelector(`[data-f="${fid}"] .jw-draft-face`);
+      if (!face) continue;
+      if (!covered.has(fid)) {
+        face.innerHTML = '<span class="jw-draft-miss">缺構件</span>';
+        face.closest('.jw-draft-cell')?.classList.add('is-miss');
+        continue;
+      }
+      try {
+        await ensureWebFont(fid).catch(() => false);
+        if (seq !== detailSeq) return;
+        const model = buildDraftModel(draft, fid);
+        const { canvas } = renderModelToCanvas(model, {
+          sidePx: 296, transparent: false, background: '#ffffff', fill: '#171310', fitMode: 'em'
+        });
+        canvas.className = 'jw-draft-canvas';
+        if (seq !== detailSeq) return;
+        face.replaceChildren(canvas);
+      } catch (err) {
+        console.warn('draft render failed', fid, err);
+        face.innerHTML = '<span class="jw-draft-miss">成形失敗</span>';
+      }
+    }
+  }
   more.addEventListener('click', () => { limit += 480; paint(true); });
+  chipEl.addEventListener('click', () => {
+    draftsOnly = !draftsOnly;
+    chipEl.classList.toggle('is-on', draftsOnly);
+    apply(qEl.value);
+  });
   let deb;
   qEl.addEventListener('input', () => {
     clearTimeout(deb);

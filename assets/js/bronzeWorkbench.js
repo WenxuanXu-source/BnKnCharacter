@@ -8,7 +8,8 @@ import { confirmDialog, toast } from './util.js';
 import { getFontState } from './fonts.js';
 import { mountResultEditor } from './glyphEditor.js';
 import { openOutputPanel } from './outputModal.js';
-import { BRONZE_BY_KEY, BRONZE_FONT_ORDER, BRONZE_FONT_LABEL, bronzeGlyph, buildBronzeModel, buildPartModel } from './bronzePresets.js';
+import { BRONZE_BY_KEY, BRONZE_BY_CP, BRONZE_FONT_ORDER, BRONZE_FONT_LABEL, bronzeGlyph, buildBronzeModel, buildPartModel } from './bronzePresets.js';
+import { loadDrafts, draftFonts, buildDraftModel } from './bronzeDrafts.js';
 
 const EDIT_KEY = 'bnkc-bronze-edits-v1';
 const PARTS_URL = 'data/bronze-parts.json';
@@ -134,16 +135,19 @@ export function createBronzeWorkbench() {
   function renderFonts() {
     const box = layer.querySelector('[data-bw-fonts]');
     box.innerHTML = '';
-    for (const id of BRONZE_FONT_ORDER) {
+    BRONZE_FONT_ORDER.forEach((id, i) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = BRONZE_FONT_LABEL[id];
+      const uncovered = doc?.kind === 'draft' && !((doc.mask >> i) & 1);
       const st = getFontState(id);
-      if (st && st.installed === false) b.title = '本機未偵測到此字體，將以備援字形預覽';
+      if (uncovered) b.title = `${BRONZE_FONT_LABEL[id]}缺此字構件，初稿不可用`;
+      else if (st && st.installed === false) b.title = '本機未偵測到此字體，將以備援字形預覽';
+      b.disabled = uncovered;
       b.classList.toggle('is-active', id === currentFont);
       b.addEventListener('click', () => switchFont(id));
       box.append(b);
-    }
+    });
   }
 
   function faceOf() {
@@ -159,16 +163,25 @@ export function createBronzeWorkbench() {
     const title = layer.querySelector('[data-bw-title]');
     const code = layer.querySelector('[data-bw-code]');
     const parts = layer.querySelector('[data-bw-parts]');
+    const resetBtn = layer.querySelector('[data-bw-reset]');
     if (doc.kind === 'preset') {
       const preset = BRONZE_BY_KEY.get(doc.key);
       title.textContent = `${preset.name}　${preset.reading}`;
       code.textContent = `U+${preset.cp.toString(16).toUpperCase()} · ${BRONZE_FONT_LABEL[currentFont]}`;
       parts.textContent = `部件：${preset.parts}`;
+      resetBtn.textContent = '重設範本';
+    } else if (doc.kind === 'draft') {
+      const cp = doc.ch.codePointAt(0).toString(16).toUpperCase();
+      title.textContent = `${doc.gl}　拼合初稿`;
+      code.textContent = `U+${cp} · ${BRONZE_FONT_LABEL[currentFont]} · 自動初稿`;
+      parts.textContent = `通用字「${doc.gl}」推擬 ${doc.ids} · 可逐體微調`;
+      resetBtn.textContent = '重設初稿';
     } else {
       const cp = doc.ch.codePointAt(0).toString(16).toUpperCase();
-      title.textContent = `${doc.ch}　拼字`;
-      code.textContent = `U+${cp} · ${BRONZE_FONT_LABEL[currentFont]} · 大爆炸部件`;
-      parts.textContent = `起始部件「${doc.ch}」· 部件庫可再插入`;
+      title.textContent = `${doc.ch}　自由拼字`;
+      code.textContent = `U+${cp} · ${BRONZE_FONT_LABEL[currentFont]} · 無自動初稿`;
+      parts.textContent = '此字無通用字推擬，請以部件庫起拼';
+      resetBtn.textContent = '清空重來';
     }
     renderFonts();
   }
@@ -189,7 +202,10 @@ export function createBronzeWorkbench() {
     const key = doc.key;
     let model;
     try {
-      model = doc.kind === 'preset' ? buildBronzeModel(doc.key, currentFont) : buildPartModel(doc.ch, currentFont);
+      if (doc.kind === 'preset') model = buildBronzeModel(doc.key, currentFont);
+      else if (doc.kind === 'draft') model = buildDraftModel(doc, currentFont);
+      else if (doc.blank) model = { kind: 'ids', source: { kind: 'ids', ids: '' }, fontId: currentFont, bold: false, runs: [], leaves: [] };
+      else model = buildPartModel(doc.ch, currentFont);
     } catch (err) {
       console.error(err);
       host.innerHTML = '<div class="bw-loading">範本載入失敗。</div>';
@@ -208,7 +224,9 @@ export function createBronzeWorkbench() {
           { kind: 'vector', paths: v.paths, bounds: v.bounds, styleBaked: true },
           doc.kind === 'preset'
             ? `金文拼合 · ${faceOf()}（${BRONZE_FONT_LABEL[currentFont]}）`
-            : `拼字 · ${doc.ch}（${BRONZE_FONT_LABEL[currentFont]}）`
+            : doc.kind === 'draft'
+              ? `金文拼合初稿 · ${doc.ch}（${BRONZE_FONT_LABEL[currentFont]}）`
+              : `拼字 · ${doc.ch}（${BRONZE_FONT_LABEL[currentFont]}）`
         )
       });
     } catch (err) {
@@ -224,6 +242,13 @@ export function createBronzeWorkbench() {
   function switchFont(id) {
     if (!doc || id === currentFont) return;
     if (!BRONZE_FONT_ORDER.includes(id)) return;
+    if (doc.kind === 'draft') {
+      const i = BRONZE_FONT_ORDER.indexOf(id);
+      if (!((doc.mask >> i) & 1)) {
+        toast(`${BRONZE_FONT_LABEL[id]}缺此字構件，初稿不可用`, 'error');
+        return;
+      }
+    }
     saveCurrent();
     currentFont = id;
     mountEditor();
@@ -396,13 +421,32 @@ export function createBronzeWorkbench() {
 
   async function openChar(ch, fontId) {
     if (!ch) return false;
-    doc = { kind: 'char', key: charKey(ch), ch };
-    let fid = fontId;
-    if (!BRONZE_FONT_ORDER.includes(fid)) {
-      try { await loadParts(); } catch {}
-      fid = pickFont(ch) || 'kaiti';
+    const preset = BRONZE_BY_CP.get(ch.codePointAt(0));
+    if (preset) return open(preset.key, fontId);
+    const cp = ch.codePointAt(0);
+    const rare = (cp >= 0xAC00 && cp <= 0xD7AF) || (cp >= 0xA960 && cp <= 0xA97F) || (cp >= 0xE000 && cp <= 0xF8FF);
+    let drafts = null;
+    if (rare) {
+      try { drafts = await loadDrafts(); } catch (err) { console.error(err); }
     }
-    await show(fid);
+    const draft = drafts?.byChar.get(ch) || null;
+    if (draft) {
+      const covered = draftFonts(draft, drafts.order);
+      const fid = covered.includes(fontId) ? fontId : (covered[0] || 'kaiti');
+      doc = { kind: 'draft', key: charKey(ch), ch, gl: draft.gl, ids: draft.ids, mask: draft.mask, order: drafts.order };
+      await show(fid);
+    } else if (rare) {
+      doc = { kind: 'char', key: charKey(ch), ch, blank: true };
+      await show(fontId);
+    } else {
+      doc = { kind: 'char', key: charKey(ch), ch };
+      let fid = fontId;
+      if (!BRONZE_FONT_ORDER.includes(fid)) {
+        try { await loadParts(); } catch {}
+        fid = pickFont(ch) || 'kaiti';
+      }
+      await show(fid);
+    }
     return true;
   }
 
@@ -421,7 +465,11 @@ export function createBronzeWorkbench() {
     if (!doc) return;
     const text = doc.kind === 'preset'
       ? '重設為預置範本？本機對此字此體的微調（含部件庫插入）將被清除。'
-      : `重設為起始部件「${doc.ch}」？本機對此字此體的微調與插入將被清除。`;
+      : doc.kind === 'draft'
+        ? `重設為「${doc.gl}」自動初稿？本機對此字此體的微調與插入將被清除。`
+        : doc.blank
+          ? `清空「${doc.ch}」的拼字稿？本機已插入的部件將被清除。`
+          : `重設為起始部件「${doc.ch}」？本機對此字此體的微調與插入將被清除。`;
     const ok = await confirmDialog(text, { okText: '重設', cancelText: '取消' });
     if (!ok) return;
     destroyEditor();
