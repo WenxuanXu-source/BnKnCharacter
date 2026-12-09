@@ -1,19 +1,64 @@
 import { storage } from './util.js';
 
 export const FONTS = [
-  { id: 'simhei', family: 'SimHei', aliases: ['SimHei', '黑体', '黑體'], zh: '黑體', en: 'SimHei', ja: 'ゴシック' },
-  { id: 'simsun', family: 'SimSun', aliases: ['SimSun', '宋体', '宋體', 'NSimSun'], zh: '宋體', en: 'SimSun', ja: '宋体' },
-  { id: 'kaiti', family: 'KaiTi', aliases: ['KaiTi', '楷体', '楷體', 'KaiTi_GB2312'], zh: '楷體', en: 'KaiTi', ja: '楷書' },
-  { id: 'fangsong', family: 'FangSong', aliases: ['FangSong', '仿宋', 'FangSong_GB2312'], zh: '仿宋', en: 'FangSong', ja: '仿宋' },
-  { id: 'pmingliu', family: 'PMingLiU', aliases: ['PMingLiU', '新細明體', '新细明体', 'MingLiU', '細明體', '细明体'], zh: '細明體', en: 'PMingLiU', ja: '細明体' }
+  { id: 'simhei', family: 'SimHei', aliases: ['SimHei', '黑体', '黑體'], zh: '黑體', en: 'SimHei', ja: 'ゴシック', web: 'BNK Hei' },
+  { id: 'simsun', family: 'SimSun', aliases: ['SimSun', '宋体', '宋體', 'NSimSun'], zh: '宋體', en: 'SimSun', ja: '宋体', web: 'BNK Song' },
+  { id: 'kaiti', family: 'KaiTi', aliases: ['KaiTi', '楷体', '楷體', 'KaiTi_GB2312'], zh: '楷體', en: 'KaiTi', ja: '楷書', web: 'BNK Kai' },
+  { id: 'fangsong', family: 'FangSong', aliases: ['FangSong', '仿宋', 'FangSong_GB2312'], zh: '仿宋', en: 'FangSong', ja: '仿宋', web: 'BNK Fang' },
+  { id: 'pmingliu', family: 'PMingLiU', aliases: ['PMingLiU', '新細明體', '新细明体', 'MingLiU', '細明體', '细明体'], zh: '細明體', en: 'PMingLiU', ja: '細明体', web: 'BNK Ming' }
 ];
 export const FONT_BY_ID = new Map(FONTS.map((f) => [f.id, f]));
+
+// Web subsets of the five faces, hosted by bi.wenxuanxu.uk (the bronze site
+// builds its five-typeface plates from the same sources). Everyone gets the
+// five styles even without the system fonts installed; the stack keeps the
+// local family after the web subset so rare glyphs fall back gracefully.
+const WEB_FONTS = {
+  simhei: { family: 'BNK Hei', url: 'https://bi.wenxuanxu.uk/fonts/web/hei.woff2' },
+  simsun: { family: 'BNK Song', url: 'https://bi.wenxuanxu.uk/fonts/web/song.woff2' },
+  kaiti: { family: 'BNK Kai', url: 'https://bi.wenxuanxu.uk/fonts/web/kai.woff2' },
+  fangsong: { family: 'BNK Fang', url: 'https://bi.wenxuanxu.uk/fonts/web/fang.woff2' },
+  pmingliu: { family: 'BNK Ming', url: 'https://bi.wenxuanxu.uk/fonts/web/ming.woff2' }
+};
+const webFaces = new Map();
+const webPending = new Map();
+
+export function ensureWebFont(id) {
+  const meta = WEB_FONTS[id];
+  if (!meta || typeof FontFace === 'undefined' || typeof document === 'undefined') return Promise.resolve(false);
+  const cached = webPending.get(id);
+  if (cached) return cached;
+  const promise = (async () => {
+    try {
+      let face = webFaces.get(id);
+      if (!face) {
+        face = new FontFace(meta.family, `url("${meta.url}")`, { display: 'swap' });
+        document.fonts.add(face);
+        webFaces.set(id, face);
+      }
+      if (face.status !== 'loaded') await face.load();
+      webPending.delete(id);
+      const st = internal.get(id);
+      if (st && !st.webLoaded) {
+        st.webLoaded = true;
+        document.dispatchEvent(new CustomEvent('bnkc-fontload', { detail: { id } }));
+      }
+      return true;
+    } catch {
+      webPending.delete(id);
+      return false;
+    }
+  })();
+  webPending.set(id, promise);
+  return promise;
+}
 
 const internal = new Map();
 FONTS.forEach((f) => internal.set(f.id, {
   id: f.id,
   installed: false,
   loadedName: null,
+  webLoaded: false,
   exact: null,
   coverage: new Map(),
   pending: new Map()
@@ -55,15 +100,17 @@ export function fontStack(id, fallback = 'serif') {
   const f = FONT_BY_ID.get(id);
   const st = internal.get(id);
   if (!f) return fallback;
-  if (st?.loadedName) return `"${st.loadedName}", "${f.family}", ${fallback}`;
-  return `"${f.family}", ${fallback}`;
+  const web = f.web ? `, "${f.web}"` : '';
+  if (st?.loadedName) return `"${st.loadedName}"${web}, "${f.family}", ${fallback}`;
+  return `${f.web ? `"${f.web}", ` : ''}"${f.family}", ${fallback}`;
 }
 export function fontStackCss(id, fallback = 'serif') {
   const f = FONT_BY_ID.get(id);
   const st = internal.get(id);
   if (!f) return fallback;
-  if (st?.loadedName) return `'${st.loadedName}', '${f.family}', ${fallback}`;
-  return `'${f.family}', ${fallback}`;
+  const web = f.web ? `, '${f.web}'` : '';
+  if (st?.loadedName) return `'${st.loadedName}'${web}, '${f.family}', ${fallback}`;
+  return `${f.web ? `'${f.web}', ` : ''}'${f.family}', ${fallback}`;
 }
 export function canvasFont(id, px, bold = false) { return `${bold ? '700' : '400'} ${px}px ${fontStack(id, 'serif')}`; }
 
@@ -100,7 +147,8 @@ export async function ensureLocalFonts() {
       const loaded = await loadFace(f);
       // FontFace(local()) can fail while the family is still usable through
       // normal CSS font fallback (and vice versa), so probe the family too.
-      st.installed = !!loaded || familyAvailable(f);
+      // The web subset makes every face "installed" for visitors as well.
+      st.installed = !!loaded || familyAvailable(f) || !!f.web;
       st.loadedName = loaded || `BnKnLocal-${f.id}`;
     }
     try { await document.fonts.ready; } catch {}
@@ -291,6 +339,7 @@ function signatureDiff(a, b) {
 async function approxCoverage(fontId, ch) {
   const st = internal.get(fontId);
   if (!st.installed) return false;
+  await ensureWebFont(fontId);
   if (st.inkProbe === undefined) st.inkProbe = new Map();
   if (st.inkProbe.has(ch)) return st.inkProbe.get(ch);
   const targetFont = canvasFont(fontId, 68, false);
@@ -318,14 +367,16 @@ export async function checkCoverage(fontId, ch) {
     let source;
     if (exact != null) { covered = exact; source = 'exact'; }
     else {
-      const table = tableCovers(fontId, cp);
-      if (table === true) { covered = true; source = 'reference'; }
+      // Probe before trusting the reference table: the table describes the
+      // full system fonts, but the webfont subsets shipped to visitors are
+      // smaller, so only the rendered result is authoritative.
+      let probed = null;
+      try { probed = await approxCoverage(fontId, ch); } catch { probed = null; }
+      if (probed != null) { covered = probed; source = 'estimated'; }
       else {
-        // Not in the reference table (or the table says absent): probe the
-        // actually installed family so a font that contains the glyph still
-        // works, even for characters newer than the bundled table.
-        covered = await approxCoverage(fontId, ch);
-        source = 'estimated';
+        const table = tableCovers(fontId, cp);
+        covered = table === true;
+        source = 'reference';
       }
     }
     const result = { state: covered ? 'covered' : 'missing', fontId, ch, exact: source === 'exact', source };

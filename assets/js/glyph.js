@@ -1,4 +1,4 @@
-import { FONT_BY_ID, canvasFont } from './fonts.js';
+import { canvasFont, fontStackCss } from './fonts.js';
 import { IDC_BY_OP, parseIds, serializeIds, leafChars, nodeComplete, IDC_RE } from './data.js';
 import { escapeXml, crc32, canvasToBlob } from './util.js';
 
@@ -23,6 +23,9 @@ export function physicalMm(px, res = 1) { return (px / res / 96) * 25.4; }
 const GAP = 0;
 
 const inkCache = new Map();
+// Measurements taken before a web subset finished loading used fallback
+// metrics; drop them so the next render re-measures with the real face.
+document.addEventListener('bnkc-fontload', () => inkCache.clear());
 export function inkSize(ch, fontId = 'simsun', bold = false) {
   const key = `${fontId}|${bold ? 1 : 0}|${ch}`;
   const hit = inkCache.get(key);
@@ -399,7 +402,7 @@ export function modelToSvg(model, opts = {}) {
   const inkColor = opts.fill || '#000000';
   const measurement = measureModel(model, side);
   const fit = fitTransform(measurement.ink, side, opts);
-  const f = FONT_BY_ID.get(model.fontId);
+  const svgFamily = fontStackCss(model.fontId || 'simsun', 'serif');
   const title = opts.title || (model.kind === 'vector' ? 'Constructed glyph' : leafChars(parseIds(model.source?.ids || '') || { type: 'leaf', ch: '' }).join('') || model.source?.text || 'Glyph');
   const parts = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${round(pt, 3)}pt" height="${round(pt, 3)}pt" viewBox="0 0 ${round(side, 3)} ${round(side, 3)}">`);
@@ -430,7 +433,7 @@ export function modelToSvg(model, opts = {}) {
   } else if ((opts.fitMode ?? 'em') === 'em') {
     const t = emScale(opts);
     parts.push(`<g transform="translate(${round(side / 2 + t.ox * side, 3)} ${round(side / 2 + t.oy * side, 3)}) scale(${round(t.sx, 6)} ${round(t.sy, 6)}) translate(${round(-side / 2, 3)} ${round(-side / 2, 3)})">`);
-    parts.push(`<g font-family="${escapeXml(f?.family || 'SimSun')}" font-weight="${model.bold ? 700 : 400}" fill="${escapeXml(inkColor)}">`);
+    parts.push(`<g font-family="${escapeXml(svgFamily)}" font-weight="${model.bold ? 700 : 400}" fill="${escapeXml(inkColor)}">`);
     const tight = model.kind === 'ids' && model.runs.length > 1 && (opts.tight ?? true);
     for (let i = 0; i < model.runs.length; i++) {
       const run = model.runs[i];
@@ -455,7 +458,7 @@ export function modelToSvg(model, opts = {}) {
     parts.push('</g></g>');
   } else {
     parts.push(`<g transform="translate(${round(fit.targetCx, 3)} ${round(fit.targetCy, 3)}) scale(${round(fit.sx, 6)} ${round(fit.sy, 6)}) translate(${round(-fit.inkCx, 3)} ${round(-fit.inkCy, 3)})">`);
-    parts.push(`<g font-family="${escapeXml(f?.family || 'SimSun')}" font-weight="${model.bold ? 700 : 400}" text-anchor="middle" fill="${escapeXml(inkColor)}">`);
+    parts.push(`<g font-family="${escapeXml(svgFamily)}" font-weight="${model.bold ? 700 : 400}" text-anchor="middle" fill="${escapeXml(inkColor)}">`);
     for (const item of measurement.items) {
       let transform = '';
       if (item.transform === 'mirror') transform = ` transform="translate(${round(item.cx * 2, 3)} 0) scale(-1 1)"`;

@@ -1,6 +1,6 @@
 import { $, $$, el, esc, toast, svgIcon, storage, downloadBlob, downloadText, sanitizeFilename, cpHex } from './util.js';
 import { t } from './i18n.js';
-import { FONTS, FONT_BY_ID, ensureLocalFonts, checkCoverage, fontStackCss } from './fonts.js';
+import { FONTS, FONT_BY_ID, ensureLocalFonts, ensureWebFont, checkCoverage, fontStackCss } from './fonts.js';
 import { buildTextModel, buildIdsModel, buildVectorModel, modelToSvg, renderPng, measureModel } from './glyph.js';
 import { lookupChar } from './data.js';
 
@@ -13,6 +13,7 @@ function loadCards() {
 
 export async function mount(main) {
   await ensureLocalFonts();
+  await Promise.all(FONTS.map((f) => ensureWebFont(f.id).catch(() => false)));
   let cards = loadCards();
   let unifiedSize = true;
   let unifiedPt = 48;

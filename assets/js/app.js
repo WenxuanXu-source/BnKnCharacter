@@ -2,7 +2,7 @@ import { $, $$, el, esc, toast, copyText, svgIcon, cpHex, hexCp, isSingleChar, f
 import { t, getLocale, initI18n, onLocaleChange, applyStaticI18n, fontLabel } from './i18n.js';
 import { initTheme, onThemeChange } from './theme.js';
 import { loadMeta, loadRadicals, loadSearch, loadReadings, searchChars, similarChars, lookupCp, lookupChar, blockFor, blockById, detectMode, isLoaded, parseIds, nodeComplete, recordAt, loadWordIndex, wordEntryFor } from './data.js';
-import { ensureLocalFonts, checkCoverage, FONTS, FONT_BY_ID, fontStack, fontStackCss, getFontState, enableExactFontAccess, clearCoverageCache, isExactEnabled, installedCount } from './fonts.js';
+import { ensureLocalFonts, ensureWebFont, preferredFont, checkCoverage, FONTS, FONT_BY_ID, fontStack, fontStackCss, getFontState, enableExactFontAccess, clearCoverageCache, isExactEnabled, installedCount } from './fonts.js';
 import { openOutputPanel } from './outputModal.js';
 import { loadPublicGlyphs } from './libraryStore.js';
 import { recordPreview } from './preview.js';
@@ -778,6 +778,7 @@ async function boot() {
   onLocaleChange(() => { buildNav(); applyStaticI18n(); renderRoute(); });
   onThemeChange(() => {});
   await ensureLocalFonts();
+  ensureWebFont(preferredFont()).catch(() => {});
   if (location.hash === '') {
     history.replaceState(null, '', '#/');
   }

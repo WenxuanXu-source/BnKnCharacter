@@ -2,6 +2,7 @@ import { $, $$, el, esc, toast, svgIcon, copyText, cpHex, isSingleChar, storage,
 import { t, idcLabel } from './i18n.js';
 import { IDC, IDC_BY_OP, parseIds, serializeIds, nodeComplete, countFilled, leafChars, findFirstEmpty, nodeAt, setNodeAt, makeLeaf, makeOp, emptyNode, loadComponents, loadRadicals, loadSearch, lookupChar, componentCandidates } from './data.js';
 import { buildIdsModel, modelToSvg } from './glyph.js';
+import { FONTS, preferredFont, rememberFontChoice, fontStackCss, ensureWebFont } from './fonts.js';
 import { openOutputPanel } from './outputModal.js';
 
 const SHORTCUTS = new Map([
@@ -39,6 +40,7 @@ export async function mount(main, params) {
   const history = [];
   const future = [];
   let activeTab = 'common';
+  let fontId = saved?.fontId && FONTS.some((f) => f.id === saved.fontId) ? saved.fontId : preferredFont();
   let componentData = { common: [], rare: [], strokes: [] };
   let radicals = [];
   let destroyed = false;
@@ -59,6 +61,11 @@ export async function mount(main, params) {
             <button type="button" data-tab="find">${esc(t('builder.find'))}</button>
           </div>
           <div class="panel-body">
+            <div class="palette-section-title"><span>${esc(t('common.font'))}</span></div>
+            <div class="font-tabs" data-bfont-tabs>
+              ${FONTS.map((f) => `<button type="button" class="font-tab" data-bfont="${f.id}">${esc(t('font.' + f.id))}<small>${esc(f.en)}</small></button>`).join('')}
+            </div>
+            <hr class="divider" style="margin:10px 0" />
             <div data-palette-pane="common"><div class="palette-grid" data-palette-common></div></div>
             <div data-palette-pane="rare" hidden><div class="palette-grid" data-palette-rare></div></div>
             <div data-palette-pane="strokes" hidden><div class="palette-grid" data-palette-strokes></div></div>
@@ -121,7 +128,7 @@ export async function mount(main, params) {
 
   function persist() {
     try {
-      sessionStorage.setItem('bnkc-builder-state', JSON.stringify({ root, selectedPath, signature }));
+      sessionStorage.setItem('bnkc-builder-state', JSON.stringify({ root, selectedPath, signature, fontId }));
     } catch {}
   }
 
@@ -249,7 +256,7 @@ export async function mount(main, params) {
     selBadge.textContent = selectedPath ? `${t('builder.selected')} · ${selectedPath.join('.') || t('builder.root')}` : t('builder.emptySlot');
     if (complete) {
       try {
-        const model = buildIdsModel(ids, { fontId: 'simsun', bold: false });
+        const model = buildIdsModel(ids, { fontId, bold: false });
         previewBox.innerHTML = modelToSvg(model, { pt: 200, ratio: 0.94, title: ids });
       } catch (err) {
         previewBox.innerHTML = `<span class="hint">${esc(t('error.ids'))}</span>`;
@@ -276,7 +283,7 @@ export async function mount(main, params) {
     }
     if (node.type === 'leaf') {
       const d = el('div', { class: 'ids-slot is-filled', role: 'button', tabindex: '0' });
-      d.append(el('span', { class: 'slot-glyph', text: node.ch, style: `font-size:${Math.max(10, Math.round(46 / Math.pow(1.75, path.length)))}px` }));
+      d.append(el('span', { class: 'slot-glyph', text: node.ch, style: `font-family:${fontStackCss(fontId)};font-size:${Math.max(10, Math.round(46 / Math.pow(1.75, path.length)))}px` }));
       if (selectedPath && samePath(selectedPath, path)) d.classList.add('is-selected');
       d.addEventListener('click', (e) => { e.stopPropagation(); selectPath(path); });
       d.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectPath(path); } });
@@ -315,12 +322,13 @@ export async function mount(main, params) {
     return null;
   }
 
+  let refreshComponentSearch = null;
   function renderPalette() {
     const common = $('[data-palette-common]', main);
     const rare = $('[data-palette-rare]', main);
     const strokes = $('[data-palette-strokes]', main);
     const makeBtn = (ch, cls = '') => {
-      const b = el('button', { class: 'palette-btn ' + cls, type: 'button', title: `${ch} ${cpHex(ch.codePointAt(0))}`, text: ch });
+      const b = el('button', { class: 'palette-btn ' + cls, type: 'button', title: `${ch} ${cpHex(ch.codePointAt(0))}`, text: ch, style: `font-family:${fontStackCss(fontId)}` });
       b.addEventListener('click', () => insertComponent(ch));
       return b;
     };
@@ -367,7 +375,7 @@ export async function mount(main, params) {
       }
       for (const h of hits) {
         const b = el('button', { class: 'component-hit', type: 'button', title: `${h.ch} ${cpHex(h.ch.codePointAt(0))} ${h.meta || ''}` }, [
-          el('span', { text: h.ch }),
+          el('span', { text: h.ch, style: `font-family:${fontStackCss(fontId)}` }),
           el('small', { text: h.meta || cpHex(h.ch.codePointAt(0)) })
         ]);
         b.addEventListener('click', () => insertComponent(h.ch));
@@ -375,6 +383,7 @@ export async function mount(main, params) {
       }
     };
     input.addEventListener('input', render);
+    refreshComponentSearch = render;
     render();
     return input;
   }
@@ -422,10 +431,33 @@ export async function mount(main, params) {
     if (!nodeComplete(root)) return;
     const ids = serializeIds(root);
     const list = JSON.parse(storage.get('bnkc-compare', '[]') || '[]');
-    list.push({ source: { kind: 'ids', ids }, label: ids, fontId: 'simsun' });
+    list.push({ source: { kind: 'ids', ids }, label: ids, fontId });
     storage.set('bnkc-compare', JSON.stringify(list.slice(-8)));
     location.hash = '#/compare';
   });
+
+  function syncFontUi() {
+    $$('[data-bfont]', main).forEach((b) => b.classList.toggle('is-active', b.dataset.bfont === fontId));
+    const custom = $('[data-custom-char]', main);
+    if (custom) custom.style.fontFamily = fontStackCss(fontId);
+  }
+
+  $$('[data-bfont]', main).forEach((b) => b.addEventListener('click', () => {
+    if (fontId === b.dataset.bfont) return;
+    fontId = b.dataset.bfont;
+    rememberFontChoice(fontId);
+    syncFontUi();
+    renderPalette();
+    refreshComponentSearch?.();
+    renderTree();
+    persist();
+    ensureWebFont(fontId).then((ok) => {
+      if (!ok || destroyed) return;
+      renderPalette();
+      refreshComponentSearch?.();
+      renderTree();
+    }).catch(() => {});
+  }));
 
   function onKeydown(e) {
     const tag = e.target?.tagName;
@@ -460,7 +492,14 @@ export async function mount(main, params) {
   renderOps();
   renderTree();
   updateButtons();
+  syncFontUi();
   persist();
+  ensureWebFont(fontId).then((ok) => {
+    if (!ok || destroyed) return;
+    renderPalette();
+    refreshComponentSearch?.();
+    renderTree();
+  }).catch(() => {});
 
   return () => {
     destroyed = true;

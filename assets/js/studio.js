@@ -5,7 +5,7 @@ import {
   findFirstEmpty, nodeAt, setNodeAt, countFilled, loadComponents, loadSearch, loadMeta,
   lookupChar, similarChars, loadReadings, recordAt, searchChars
 } from './data.js';
-import { FONTS, preferredFont, rememberFontChoice, fontStackCss, ensureLocalFonts, getFontState } from './fonts.js';
+import { FONTS, preferredFont, rememberFontChoice, fontStackCss, ensureLocalFonts, ensureWebFont, getFontState } from './fonts.js';
 import { buildTextModel, modelToSvg, intrinsicSize } from './glyph.js';
 import { openOutputPanel } from './outputModal.js';
 import { mountStrokeStudio } from './strokeStudio.js';
@@ -293,7 +293,13 @@ export async function mount(main, params) {
   const input = $('[data-input]', main);
   const composeWrap = $('.cz-compose-wrap', main);
 
-  ensureLocalFonts().catch(() => {});
+  ensureLocalFonts().then(() => { if (!destroyed) syncFontTabs(); }).catch(() => {});
+  ensureWebFont(state.fontId).then((ok) => {
+    if (!ok || destroyed) return;
+    input.style.fontFamily = fontStackCss(state.fontId);
+    renderPalette();
+    scheduleResult();
+  }).catch(() => {});
   const gridRO = new ResizeObserver(() => {
     board.style.setProperty('--gridpx', `${board.clientWidth || 400}px`);
   });
@@ -667,6 +673,7 @@ export async function mount(main, params) {
       b.classList.toggle('is-absent', !!st && !st.installed);
       b.title = st && !st.installed ? t('common.notInstalled') : t('font.' + b.dataset.font);
     });
+    input.style.fontFamily = fontStackCss(state.fontId);
   }
 
   function setFont(id) {
@@ -675,11 +682,19 @@ export async function mount(main, params) {
     state.editState = null;
     rememberFontChoice(id);
     syncFontTabs();
+    renderPalette();
     renderGrid();
     updateResult();
     persist();
     strokeStudio?.setFont?.(id, state.bold);
     editor?.setFont?.(id, state.bold);
+    ensureWebFont(id).then((ok) => {
+      if (!ok || destroyed) return;
+      syncFontTabs();
+      renderPalette();
+      renderGrid();
+      scheduleResult();
+    }).catch(() => {});
   }
 
   /* ---------------------------------------------------------------- export / copy */

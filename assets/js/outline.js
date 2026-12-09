@@ -6,10 +6,11 @@
  * Fallback: rasterise the glyph in the browser and trace the bitmap, so
  * editing still works on browsers without font-file access (Safari, Firefox).
  */
-import { FONT_BY_ID, enableExactFontAccess, isExactEnabled, fontStack } from './fonts.js';
+import { FONT_BY_ID, enableExactFontAccess, isExactEnabled, fontStack, ensureWebFont } from './fonts.js';
 
 const fontCache = new Map();
 const glyphCache = new Map();
+document.addEventListener('bnkc-fontload', () => glyphCache.clear());
 
 function readTag(dv, off) {
   return String.fromCharCode(dv.getUint8(off), dv.getUint8(off + 1), dv.getUint8(off + 2), dv.getUint8(off + 3));
@@ -493,6 +494,7 @@ export async function glyphOutlines(fontId, ch, { bold = false } = {}) {
       return res;
     }
   }
+  await ensureWebFont(fontId).catch(() => {});
   const loops = rasterContours(ch, fontId, bold);
   const res = {
     paths: loops.map(loopToPath).filter(Boolean),
